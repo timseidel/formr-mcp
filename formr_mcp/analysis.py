@@ -334,7 +334,8 @@ def _check_branch_flow(structure: dict) -> list[dict]:
     successors: dict[int, set[int]] = {p: set() for p in all_positions}
     sorted_pos = sorted(all_positions)
     for i, p in enumerate(sorted_pos):
-        if i + 1 < len(sorted_pos):
+        # Page/Endpage end the run session: no sequential successor.
+        if i + 1 < len(sorted_pos) and positions[p].get("type") not in ("Page", "Endpage"):
             successors[p].add(sorted_pos[i + 1])
 
     for pos, target, utype in branch_targets:
@@ -350,32 +351,6 @@ def _check_branch_flow(structure: dict) -> list[dict]:
         for s in successors.get(p, set()):
             if s not in reachable:
                 stack.append(s)
-
-    # Check for Page/Endpage units that block the flow
-    sorted_positions = sorted(all_positions)
-    for p in sorted_positions:
-        unit = positions[p]
-        utype = unit.get("type", "")
-        if utype in ("Page", "Endpage"):
-            # Find the next position after this Page/Endpage
-            next_positions = [sp for sp in sorted_positions if sp > p]
-            if next_positions:
-                next_pos = next_positions[0]
-                next_unit = positions[next_pos]
-                next_desc = next_unit.get("description", "")
-                # Check if any branch explicitly targets this Page/Endpage
-                targeted_by_branch = any(t == p for _, t, _ in branch_targets)
-                # Check if any branch targets a position beyond the Page/Endpage
-                # that requires passing through it
-                findings.append({
-                    "severity": "warning",
-                    "message": f"{utype} at position {p} permanently ends the run session. "
-                               f"Unit at position {next_pos} "
-                               f"('{next_desc or next_unit.get('type', '')}') "
-                               f"is sequenced after it and will be unreachable "
-                               f"unless a branch explicitly skips past position {p}.",
-                    "location": f"Position {p} ({utype})",
-                })
 
     # Check Wait body values (should be integer positions, not display content)
     for p, unit in positions.items():
@@ -404,12 +379,13 @@ def _check_branch_flow(structure: dict) -> list[dict]:
 
     for p, unit in positions.items():
         utype = unit.get("type", "")
-        if p not in reachable and utype not in ("Page", "Endpage"):
+        if p not in reachable:
             desc = unit.get("description", "")
             label = f"'{desc}'" if desc else f"({utype})"
             findings.append({
                 "severity": "warning",
-                "message": f"Position {p} {label} appears unreachable — no path from the first unit reaches it",
+                "message": f"Position {p} {label} appears unreachable — no path from the first unit "
+                           f"reaches it (Page/Endpage units end the session; only a branch can jump past them)",
                 "location": f"Position {p} ({utype})",
             })
 
@@ -556,130 +532,74 @@ def _check_common_mistakes(structure: dict) -> list[dict]:
     return findings
 
 
+# ── Item quality checker ─────────────────────────────────────────────
+
+def _check_item_quality(structure: dict) -> list[dict]:
+    """Item-level quality issues that don't break the run but allow bad data —
+    e.g. number fields with no min/max so participants can enter out-of-range
+    values (the formr server does not impose a default range)."""
+    findings: list[dict] = []
+    for unit in structure.get("units", []):
+        if not isinstance(unit, dict) or unit.get("type") != "Survey":
+            continue
+        sd = unit.get("survey_data")
+        if not isinstance(sd, dict):
+            continue
+        sname = sd.get("name", "(unnamed)")
+        pos = unit.get("position", "?")
+        for item in sd.get("items", []):
+            if not isinstance(item, dict) or item.get("type") != "number":
+                continue
+            opts = item.get("type_options")
+            has_range = False
+            if isinstance(opts, dict):
+                has_range = opts.get("min") is not None or opts.get("max") is not None
+            elif isinstance(opts, str):
+                has_range = bool(re.search(r"\d", opts))
+            if not has_range:
+                findings.append({
+                    "severity": "warning",
+                    "message": f"Number item '{item.get('name')}' in survey '{sname}' has no "
+                               f"min/max in type_options — participants can enter negative or "
+                               f"out-of-range values. Set type_options like '0,120'.",
+                    "location": f"Survey '{sname}' at position {pos}, item '{item.get('name')}'",
+                })
+    return findings
+
+
 # ── Main analysis function ───────────────────────────────────────────
 
 def analyze_run(name: str) -> str:
+    """Fast static checks. Reports only problems; the real engine is the ground truth
+    for behaviour (use test sessions / scenarios for that)."""
     structure = load_structure(name)
-    units = structure.get("units", [])
     run_name = structure.get("name", name)
 
-    # Run all checks first to determine if there are any issues
+    findings = (_check_variable_references(structure) + _check_branch_flow(structure)
+                + _check_item_consistency(structure) + _check_common_mistakes(structure)
+                + _check_item_quality(structure))
+
     expressions = _extract_r_expressions(structure)
-    var_findings = _check_variable_references(structure)
-    flow_findings = _check_branch_flow(structure)
-    item_findings = _check_item_consistency(structure)
-    mistake_findings = _check_common_mistakes(structure)
-
-    total_errors = (
-        sum(1 for f in var_findings if f["severity"] == "error")
-        + sum(1 for f in flow_findings if f["severity"] == "error")
-        + sum(1 for f in item_findings if f["severity"] == "error")
-        + sum(1 for f in mistake_findings if f["severity"] == "error")
-    )
-    total_warnings = (
-        sum(1 for f in var_findings if f["severity"] == "warning")
-        + sum(1 for f in flow_findings if f["severity"] == "warning")
-        + sum(1 for f in item_findings if f["severity"] == "warning")
-        + sum(1 for f in mistake_findings if f["severity"] == "warning")
-    )
-
-    # R syntax check
-    r_errors = 0
-    r_results = None
+    r_note = ""
     if expressions and _r_available():
-        r_results = _validate_r_syntax(list(dict.fromkeys(e["expr"] for e in expressions)))
-        r_errors = sum(1 for v in r_results.values() if v is not None)
-
-    # Short result for clean runs
-    r_validation_ok = _r_available() or not expressions
-    if total_errors == 0 and total_warnings == 0 and r_errors == 0 and r_validation_ok:
-        return f"✅ Run '{run_name}': no issues found (0 errors, 0 warnings)."
-
-    lines: list[str] = []
-    lines.append(f"Run '{run_name}' — Analysis Report")
-    lines.append(f"{'=' * 60}")
-    lines.append("")
-
-    # 1. R syntax validation
-    lines.append("## R Syntax Validation")
-    if not expressions:
-        lines.append("  No R expressions found in this run.")
-    elif _r_available():
-        unique_exprs = list(dict.fromkeys(e["expr"] for e in expressions))
-        expr_to_sources: dict[str, list[str]] = {}
+        unique = list(dict.fromkeys(e["expr"] for e in expressions))
+        where: dict[str, str] = {}
         for e in expressions:
-            expr_to_sources.setdefault(e["expr"], []).append(e["location"])
+            where.setdefault(e["expr"], e["location"])
+        for expr, err in _validate_r_syntax(unique).items():
+            if err is not None:
+                short = expr[:80] + ("..." if len(expr) > 80 else "")
+                findings.append({"severity": "error",
+                                 "message": f"R syntax error in {where.get(expr, '?')}: \"{short}\" → {err}"})
+    elif expressions:
+        r_note = f" (R not installed: {len(expressions)} R expressions not syntax-checked)"
 
-        results = r_results or {}
-        has_errors = any(v is not None for v in results.values())
-        if not results:
-            lines.append(f"  ⚠ R is available but validation returned no results.")
-        elif not has_errors:
-            lines.append(f"  ✅ All {len(unique_exprs)} R expressions have valid syntax.")
-        else:
-            error_count = sum(1 for v in results.values() if v is not None)
-            lines.append(f"  ❌ {error_count} expression(s) with syntax errors:")
-            for expr, error in results.items():
-                if error is not None:
-                    sources = expr_to_sources.get(expr, [])
-                    truncated = expr[:80] + ("..." if len(expr) > 80 else "")
-                    lines.append(f"    • \"{truncated}\"")
-                    lines.append(f"      → {error}")
-                    for src in sources[:3]:
-                        lines.append(f"        (used in: {src})")
-            ok_count = sum(1 for v in results.values() if v is None)
-            if ok_count:
-                lines.append(f"  ✅ {ok_count} expression(s) passed syntax check.")
-    else:
-        lines.append("  ⚠ R syntax validation skipped — R is not installed.")
-        lines.append(f"  Found {len(expressions)} R expression(s) that could not be checked.")
+    errors = [f for f in findings if f["severity"] == "error"]
+    warnings = [f for f in findings if f["severity"] == "warning"]
+    if not errors and not warnings:
+        return f"✅ Run '{run_name}': no issues found{r_note}."
 
-    lines.append("")
-
-    # 2. Variable reference checker
-    lines.append("## Variable References")
-    if not var_findings:
-        lines.append("  ✅ All survey$variable references point to existing items.")
-    else:
-        for f in var_findings:
-            icon = "❌" if f["severity"] == "error" else "⚠"
-            lines.append(f"  {icon} {f['message']}")
-    lines.append("")
-
-    # 3. Branch flow validator
-    lines.append("## Branch Flow")
-    if not flow_findings:
-        lines.append("  ✅ All branch targets are valid, no unreachable units detected.")
-    else:
-        for f in flow_findings:
-            icon = "❌" if f["severity"] == "error" else "⚠"
-            lines.append(f"  {icon} {f['message']}")
-    lines.append("")
-
-    # 4. Item consistency checker
-    lines.append("## Item Consistency")
-    if not item_findings:
-        lines.append("  ✅ All item references are consistent.")
-    else:
-        for f in item_findings:
-            icon = "❌" if f["severity"] == "error" else "⚠"
-            lines.append(f"  {icon} {f['message']}")
-    lines.append("")
-
-    # 5. Common mistakes
-    lines.append("## Common Mistakes")
-    if not mistake_findings:
-        lines.append("  ✅ No common mistakes detected.")
-    else:
-        for f in mistake_findings:
-            icon = "❌" if f["severity"] == "error" else "⚠"
-            lines.append(f"  {icon} {f['message']}")
-    lines.append("")
-
-    # Summary
-    lines.append(f"{'=' * 60}")
-    lines.append(f"Summary: {r_errors} R syntax errors, {total_errors} errors, {total_warnings} warnings")
-    if not _r_available() and expressions:
-        lines.append(f"  (R syntax validation was skipped — {len(expressions)} expressions unchecked)")
-
+    lines = [f"Run '{run_name}': {len(errors)} error(s), {len(warnings)} warning(s){r_note}"]
+    lines += [f"  ❌ {f['message']}" for f in errors]
+    lines += [f"  ⚠ {f['message']}" for f in warnings]
     return "\n".join(lines)

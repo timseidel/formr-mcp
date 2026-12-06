@@ -1,0 +1,65 @@
+{
+ "description": "streak completed on the 10th attempt counts as success",
+ "steps": [
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "expect": {
+    "text": "You needed 10 attempts"
+   }
+  },
+  {
+   "expect": {
+    "text": "Well done"
+   }
+  }
+ ]
+}

@@ -9,8 +9,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import server as server_mod
-from server import VALID_SETTINGS, _normalize_survey_choices
+import formr_mcp.server as server_mod
+from formr_mcp.server import VALID_SETTINGS, _normalize_survey_choices
 from formr_mcp.utils import run_filepath
 
 
@@ -62,21 +62,23 @@ class TestSettingsValidation:
 
 
 class TestRunFilepath:
-    def test_derives_path_from_name(self):
+    def test_derives_path_from_name(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
         path = run_filepath("my-run")
-        assert path.name == "my-run.json"
-        assert str(path).endswith(".formr/my-run.json")
+        assert path.name == "run.json"
+        assert path.parent.name == "my-run"
 
     def test_creates_workspace_dir(self, tmp_path, monkeypatch):
         monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
         path = server_mod.run_filepath("test-run")
-        assert (tmp_path / "ws").is_dir()
-        assert path.name == "test-run.json"
+        assert (tmp_path / "ws" / "test-run").is_dir()
+        assert (tmp_path / "ws" / ".gitignore").exists()
+        assert path.name == "run.json"
 
-    def test_bak_path(self):
-        path = run_filepath("my-run")
-        bak = path.with_suffix(".json.bak")
-        assert bak.name == "my-run.json.bak"
+    def test_bak_path(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        bak = run_filepath("my-run").with_suffix(".json.bak")
+        assert bak.name == "run.json.bak"
 
     def test_rejects_path_traversal(self):
         with pytest.raises(ValueError, match="Invalid run name"):
@@ -105,7 +107,7 @@ class TestGetRunStructureToFile:
             server_mod.get_run_structure_to_file("demo", ctx=MagicMock())
         )
         assert "wrote" in result
-        filepath = tmp_path / "ws" / "demo.json"
+        filepath = tmp_path / "ws" / "demo" / "run.json"
         assert filepath.exists()
         data = json.loads(filepath.read_text())
         assert len(data["units"]) == 1
@@ -153,7 +155,7 @@ class TestUpdateRunStructureFromFile:
                 server_mod.update_run_structure_from_file("nonexistent", ctx=MagicMock())
             )
 
-    def test_removes_bak_on_success(self, tmp_path, monkeypatch):
+    def test_uploads_valid_structure(self, tmp_path, monkeypatch):
         monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
 
         filepath = server_mod.run_filepath("demo")
@@ -177,8 +179,8 @@ class TestUpdateRunStructureFromFile:
         result = asyncio.run(
             server_mod.update_run_structure_from_file("demo", ctx=MagicMock())
         )
-        assert "successfully updated" in result
-        assert not bak.exists()
+        assert "uploaded (1 units)" in result
+        mock_client.put_run_structure.assert_awaited_once()
 
     def test_validation_error_preserves_file(self, tmp_path, monkeypatch):
         monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")

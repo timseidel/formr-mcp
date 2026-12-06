@@ -1,0 +1,127 @@
+{
+ "description": "no email given: intake, 14 diaries (waits skipped), end page. Fails if the run blocks on an Email without recipient.",
+ "steps": [
+  {
+   "answer": {
+    "name": "Test"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "expect": {
+    "text": "Study complete"
+   }
+  }
+ ]
+}

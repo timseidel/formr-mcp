@@ -1,3 +1,4 @@
+import os
 import time
 from dataclasses import dataclass, field
 from urllib.parse import urljoin
@@ -51,6 +52,22 @@ def check_credentials(base_url: str, client_id: str, client_secret: str) -> str 
     return None
 
 
+# Path prefix of the API on the server. Most installs serve it under /api
+# (http://host/api/v1/...); a dedicated API host such as
+# https://formr-api.uni-muenster.de serves it at the root (/v1/..., /oauth/...).
+# FORMR_API_PREFIX sets it explicitly; when unset, get_token tries /api first and
+# falls back to the root (and remembers that for the process).
+def api_path(path: str) -> str:
+    """Map a canonical 'api/...' path onto the configured prefix."""
+    prefix = os.getenv("FORMR_API_PREFIX", "api/")
+    if prefix and not prefix.endswith("/"):
+        prefix += "/"
+    path = path.lstrip("/")
+    if path.startswith("api/"):
+        path = path[len("api/"):]
+    return prefix.lstrip("/") + path
+
+
 async def get_token(
     base_url: str,
     client_id: str,
@@ -61,7 +78,7 @@ async def get_token(
     if err:
         raise AuthError(err)
 
-    url = urljoin(base_url.rstrip("/") + "/", "api/oauth/access_token")
+    url = urljoin(base_url.rstrip("/") + "/", api_path("api/oauth/access_token"))
     data = {
         "grant_type": "client_credentials",
         "client_id": client_id,
@@ -71,6 +88,12 @@ async def get_token(
     client = http_client or httpx.AsyncClient()
     try:
         resp = await client.post(url, data=data)
+        if resp.status_code in (403, 404) and "FORMR_API_PREFIX" not in os.environ:
+            root = urljoin(base_url.rstrip("/") + "/", "oauth/access_token")
+            alt = await client.post(root, data=data)
+            if alt.status_code not in (403, 404):
+                os.environ["FORMR_API_PREFIX"] = ""  # dedicated API host: API at the root
+                resp = alt
         if resp.status_code == 400:
             raise AuthError(
                 "Authentication failed (400 Bad Request). "

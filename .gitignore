@@ -224,4 +224,5 @@ __marimo__/
 # Session transcripts
 session_transscript.md
 
-improvement_materials
+improvement_materials.DS_Store
+.claude/settings.local.json

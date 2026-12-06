@@ -3,7 +3,7 @@
   "mcp": {
     "formr-mcp": {
       "type": "local",
-      "command": ["uv", "run", "server.py"],
+      "command": ["uvx", "--from", "git+https://github.com/timseidel/formr-mcp", "formr-mcp"],
       "enabled": true
     }
   }

@@ -1,0 +1,5 @@
+{"description": "whichever condition is drawn, the participant can finish",
+ "steps": [
+  {"answer": {"wellbeing": 5}},
+  {"expect": {"text": "Thank you"}}
+ ]}

@@ -7,7 +7,7 @@ from urllib.parse import urljoin, quote
 import httpx
 
 from formr_mcp.utils import validate_run_name
-from .auth import AuthError, OAuthToken, get_token
+from .auth import AuthError, OAuthToken, api_path, get_token
 
 
 class FormrClientError(Exception):
@@ -25,7 +25,7 @@ class FormrClient:
         self.base_url = base_url.rstrip("/") + "/"
         self.client_id = client_id
         self.client_secret = client_secret
-        self._http = http_client or httpx.AsyncClient()
+        self._http = http_client or httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=15.0))
         self._token: OAuthToken | None = None
         self._owns_http = http_client is None
 
@@ -57,8 +57,8 @@ class FormrClient:
         retried: bool = False,
         **kwargs: Any,
     ) -> Any:
-        url = urljoin(self.base_url, path.lstrip("/"))
-        token = await self._ensure_token()
+        token = await self._ensure_token()  # first: it may detect the API prefix
+        url = urljoin(self.base_url, api_path(path))
         headers = kwargs.pop("headers", {})
         headers["Authorization"] = f"Bearer {token}"
 
@@ -123,3 +123,48 @@ class FormrClient:
 
     async def get_user_me(self) -> dict:
         return await self.request("GET", "api/v1/user/me")
+
+    # --- participant data and sessions (scopes data:read, session:read/write) ---
+
+    def _run_path(self, name: str, *rest: str) -> str:
+        validate_run_name(name)
+        return "/".join(["api/v1/runs", quote(name, safe=""), *rest])
+
+    async def get_results(self, name: str, surveys: list[str] | None = None,
+                          items: list[str] | None = None) -> dict:
+        """{survey_name: [row, ...], 'shuffles': [...]}; rows carry 'session'."""
+        params = {}
+        if surveys:
+            params["surveys"] = ",".join(surveys)
+        if items:
+            params["items"] = ",".join(items)
+        try:
+            return await self.request("GET", self._run_path(name, "results"), params=params)
+        except FormrClientError as e:
+            if "-> 404" in str(e) and "No sessions" in str(e):
+                return {}
+            raise
+
+    async def list_sessions(self, name: str, testing: bool | None = None,
+                            limit: int = 10000) -> list[dict]:
+        params: dict[str, Any] = {"limit": limit}
+        if testing is not None:
+            params["testing"] = "1" if testing else "0"
+        return await self.request("GET", self._run_path(name, "sessions"), params=params)
+
+    async def get_session(self, name: str, code: str) -> dict:
+        return await self.request("GET", self._run_path(name, "sessions", quote(code, safe="")))
+
+    async def create_test_session(self, name: str) -> str:
+        r = await self.request("POST", self._run_path(name, "sessions"), json={"testing": 1})
+        return r["sessions"][0]
+
+    async def session_action(self, name: str, code: str, action: str, **body: Any) -> Any:
+        return await self.request(
+            "POST", self._run_path(name, "sessions", quote(code, safe=""), "actions"),
+            json={"action": action, **body},
+        )
+
+    async def get_unit_sessions(self, name: str, code: str) -> list[dict]:
+        return await self.request("GET", self._run_path(name, "unit_sessions"),
+                                  params={"session": code})

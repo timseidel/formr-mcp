@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "formr": {
+      "command": "uvx",
+      "args": ["formr-mcp"]
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{"name": "eval-practice", "settings": {}, "units": [
+ {"type": "Survey", "position": 10, "description": "practice item", "survey_data": {"name": "practice", "settings": {}, "items": [
+   {"type": "number", "name": "answer", "label": "What is 7 + 5?", "type_options": "0,1000,1"},
+   {"type": "submit", "name": "send", "label": "Check"}]}},
+ {"type": "SkipBackward", "position": 20, "description": "again until 3 in a row or 10 attempts",
+  "condition": "x <- na.omit(as.numeric(practice$answer))\nstreak <- length(x) >= 3 && all(tail(x, 3) == 12)\n!streak && length(x) < 10",
+  "if_true": 10, "automatically_jump": 1, "automatically_go_on": 1},
+ {"type": "Endpage", "position": 30, "body": "`r x <- na.omit(as.numeric(practice$answer))`You needed `r length(x)` attempts. `r if (length(x) >= 3 && all(tail(x, 3) == 12)) 'Well done!' else 'Maximum reached'`"}]}

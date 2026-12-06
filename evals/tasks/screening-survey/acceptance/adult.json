@@ -1,0 +1,5 @@
+{"steps": [
+  {"answer": {"age": 30, "consent": 1}},
+  {"answer": {"mood": 4}},
+  {"expect": {"text": "Thank you"}}
+]}

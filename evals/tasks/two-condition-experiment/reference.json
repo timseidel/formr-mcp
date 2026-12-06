@@ -1,0 +1,13 @@
+{"name": "eval-experiment", "settings": {}, "units": [
+ {"type": "Shuffle", "position": 10, "description": "assign condition", "groups": 2},
+ {"type": "SkipForward", "position": 20, "description": "group 2 = treatment", "condition": "tail(shuffle$group, 1) == 2", "if_true": 50, "automatically_jump": 1, "automatically_go_on": 1},
+ {"type": "Survey", "position": 30, "description": "control", "survey_data": {"name": "evcontrol", "settings": {}, "items": [
+   {"type": "note", "name": "text_c", "label": "Please read: the city park was renovated last year and now has new benches."},
+   {"type": "mc", "name": "wellbeing", "label": "How do you feel right now?", "choices": {"1":"1","2":"2","3":"3","4":"4","5":"5","6":"6","7":"7"}},
+   {"type": "submit", "name": "next_c", "label": "Next"}]}},
+ {"type": "SkipForward", "position": 40, "description": "to the end", "condition": "TRUE", "if_true": 60, "automatically_jump": 1, "automatically_go_on": 1},
+ {"type": "Survey", "position": 50, "description": "treatment", "survey_data": {"name": "evtreat", "settings": {}, "items": [
+   {"type": "note", "name": "text_t", "label": "Please read: take a moment for gratitude. Think of one person you are thankful for."},
+   {"type": "mc", "name": "wellbeing", "label": "How do you feel right now?", "choices": {"1":"1","2":"2","3":"3","4":"4","5":"5","6":"6","7":"7"}},
+   {"type": "submit", "name": "next_t", "label": "Next"}]}},
+ {"type": "Endpage", "position": 60, "body": "Thank you for taking part!"}]}

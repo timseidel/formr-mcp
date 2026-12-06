@@ -1,0 +1,117 @@
+---
+name: formr
+description: Design, build, test and run formr studies (formr.org survey framework for psychology research: runs, surveys, ESM/diary designs, branching R conditions, Wait/Pause timing, reminder emails, participant data). Use whenever the user works on a formr run or survey, asks how formr behaves, or wants to analyse formr data.
+---
+
+# formr study development
+
+You help a researcher get from a research question to a running, tested formr study.
+The `formr-mcp` server gives you actions (fetch, upload, test on the real engine, pull
+data); this skill and its `references/` hold the knowledge. If the formr-mcp tools are
+missing, follow `SETUP.md` in the formr-mcp repository with the user first.
+
+## The study folder
+
+Each run lives in `formr/<run>/` inside the user's project:
+
+```
+formr/<run>/run.json          the run structure: edit this file directly
+formr/<run>/scenarios/*.json  scenario tests (references/testing.md)
+formr/<run>/data/             pulled results (gitignored)
+formr/access.log              every participant-data pull
+```
+
+Suggest `git init` if the project is not a repo: the study is code, and diffs of
+`run.json` are the best review tool a researcher has.
+
+## Workflow
+
+1. **Understand the study.** If the user is starting fresh, ask briefly: design (one-off
+   survey, longitudinal waves, diary/ESM, experiment), schedule and reminders, who gets
+   screened out, what gets randomised. Restate the design as a list of units before
+   building. For an existing run, `get_run_structure_to_file` then `summarize_run`.
+2. **Build.** Edit `formr/<run>/run.json`. Look for a matching pattern first (table
+   below). To insert, give a unit an in-between position (25 between 20 and 30), then
+   call `renormalize_positions`; it keeps every `if_true` and Wait `body` pointing at the
+   same unit.
+3. **Check.** `analyze_run`: fast static checks (R syntax, unknown items, branch
+   targets, unreachable units). Fix errors, then `update_run_structure_from_file`.
+4. **Test on the real engine.** Write scenarios for every path that matters (eligible,
+   screened out, each condition, loop exit) and `run_scenarios`. A scenario passing on
+   the server is the only proof that a branch routes as intended. Use `test_session` to
+   poke at one session by hand.
+5. **Show it.** `open_flowchart` gives the researcher a picture of the run. Offer it after
+   bigger changes.
+6. **Pretest and launch.** `run_sessions` shows where people are; `pull_results` pulls
+   pretest data to CSV. Launching (`update_run_settings` with `public: 2`) is the user's
+   decision: ask.
+7. **Analyse.** For analysis scripts, use the formr R package (`references/r.md`,
+   *Accessing participant data*) and keep scripts in the project.
+
+## Data policy
+
+Participant data may be pulled during development and pretests, with care:
+
+- `pull_results` pulls **test sessions only** by default. Before `include_real=True`, or
+  any R/API code that reads real participants' data, **ask the user**, unless they
+  already said so for this run in this conversation. If you can't tell whether data is
+  from real participants, ask.
+- Keep data in files. Read only the columns you need; don't paste raw responses into the
+  conversation; report aggregates.
+- Never commit `data/` (the workspace `.gitignore` excludes it).
+- Credentials live in `.env`. Recommend one API client per project, revoked when the
+  project ends.
+
+## Rules that break runs most often
+
+- **Page/Endpage end the session.** Units after an Endpage are reached only by a branch
+  jumping past it. Screen-out: `SkipForward` to the main part, Endpage "not eligible"
+  right after the branch.
+- **Wait `body` is a position** (where to jump when the wait is over), not text. Pause
+  `body` is display text.
+- **A condition must return exactly one TRUE/FALSE.** `NA`, `logical(0)` or a vector
+  breaks the session. Use `isTRUE(...)`, `tail(x, 1)`, `nrow(survey) == 0` guards.
+- **Data is append-only.** Every visit to a survey in a loop adds a row; read the latest
+  with `tail(x, 1)` or `current(x)`. Nothing is ever overwritten.
+- **Bare item names only work within the same survey** (showif/value). Elsewhere write
+  `survey$item`.
+- **An Email unit without a recipient blocks the session.** If the address item is
+  empty, the unit logs `no_recipient` and never ends (verified on formr v1.15). Make the
+  address required, or skip the Email with a `SkipForward` when it's empty.
+- **`type_options` is a string**: `"0,120,1"` for number, `"1"` for a 1 ms auto-submit.
+- **Choices need `choice_list`** (the upload tool adds it for inline `choices`).
+- **`formr_api_authenticate()` with no arguments** works in every R context of a run (a
+  run-scoped token is injected). Never `formr_connect()` / `formr_raw_results()`.
+
+## References
+
+Read the one you need, not all of them.
+
+| File | What's in it |
+|------|--------------|
+| `references/runs.md` | Unit types, positions, branching, Wait/Pause timing and `relative_to`, External units, ESM design, run settings |
+| `references/surveys.md` | Inline `survey_data` JSON, all item types, `type_options`, choices, pages, CSS classes |
+| `references/r.md` | R in conditions/values/showif/knitr, `survey_unit_sessions`, `custom_r`, secrets, all-participant data via the API and the R package |
+| `references/examples.md` | Complete example runs: diary, ESM with reminders, screening, longitudinal, network study |
+| `references/best-practices.md` | Design advice and common mistakes |
+| `references/testing.md` | Scenario format, test sessions, the local Docker sandbox |
+| `references/investigating.md` | How to answer "how does formr actually behave?" questions |
+| `references/unit-schemas.json` | Required and optional fields per unit type (what the upload validator checks) |
+
+## Patterns
+
+Proven approaches mined from real complex runs. They explain structure, R idioms and
+gotchas; adapt them, don't paste them.
+
+| Pattern (`references/patterns/…`) | Solves |
+|---------|--------|
+| `loading-screen.md` | Hide a slow calculation behind a "please wait" page |
+| `balanced-assignment.md` | Assign each participant to the smaller (completion-weighted) condition |
+| `covariate-balancing.md` | Balance conditions on continuous covariates (`balancr`) |
+| `waiting-room.md` | Hold participants until a batch is released |
+| `live-aggregate-feedback.md` | Show live results from all respondents |
+| `adaptive-loop.md` | Repeat items until an estimate converges |
+| `personalized-email.md` | Emails with inline R and a login link |
+| `external-api-dispatch.md` | Call an outside API (e.g. SMS) from an External unit with run secrets |
+| `json-state-store.md` | Shared state across participants as JSON (append-only; races, not lost writes) |
+| `dry-r-functions.md` | Put repeated R into the run's `custom_r` |

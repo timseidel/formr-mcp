@@ -1,0 +1,65 @@
+{
+ "description": "ten wrong answers hit the cap",
+ "steps": [
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "answer": {
+    "answer": 1
+   }
+  },
+  {
+   "expect": {
+    "text": "You needed 10 attempts"
+   }
+  },
+  {
+   "expect": {
+    "text": "Maximum reached"
+   }
+  }
+ ]
+}

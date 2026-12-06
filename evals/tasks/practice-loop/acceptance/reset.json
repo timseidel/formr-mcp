@@ -1,0 +1,45 @@
+{
+ "description": "a wrong answer resets the streak",
+ "steps": [
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "answer": {
+    "answer": 5
+   }
+  },
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "expect": {
+    "text": "You needed 6 attempts"
+   }
+  },
+  {
+   "expect": {
+    "text": "Well done"
+   }
+  }
+ ]
+}
