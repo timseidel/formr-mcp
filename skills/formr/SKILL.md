@@ -37,7 +37,9 @@ Suggest `git init` if the project is not a repo: the study is code, and diffs of
    call `renormalize_positions`; it keeps every `if_true` and Wait `body` pointing at the
    same unit.
 3. **Check.** `analyze_run`: fast static checks (R syntax, unknown items, branch
-   targets, unreachable units). Fix errors, then `update_run_structure_from_file`.
+   targets, unreachable units, and run-semantics warnings: what the engine *will* do,
+   each citing a rule `R-…` in `references/run-semantics.md`). Fix errors; for each
+   warning decide whether the behaviour is intended. Then `update_run_structure_from_file`.
 4. **Test on the real engine.** Write scenarios for every path that matters (eligible,
    screened out, each condition, loop exit) and `run_scenarios`. A scenario passing on
    the server is the only proof that a branch routes as intended. Use `test_session` to
@@ -69,10 +71,19 @@ Participant data may be pulled during development and pretests, with care:
 - **Page/Endpage end the session.** Units after an Endpage are reached only by a branch
   jumping past it. Screen-out: `SkipForward` to the main part, Endpage "not eligible"
   right after the branch.
-- **Wait `body` is a position** (where to jump when the wait is over), not text. Pause
-  `body` is display text.
-- **A condition must return exactly one TRUE/FALSE.** `NA`, `logical(0)` or a vector
-  breaks the session. Use `isTRUE(...)`, `tail(x, 1)`, `nrow(survey) == 0` guards.
+- **Wait `body` is a position**, not text (Pause `body` is display text). A participant
+  request that reaches or opens the Wait before it elapses jumps to `body`; the timer
+  running out continues at the next position. So a Wait reached in the participant's
+  own request (right after a Survey, or via a SkipBackward from one) never holds: put a
+  Pause before it.
+- **A condition must return exactly one TRUE/FALSE.** Logical `NA` and `logical(0)` halt
+  the participant; a vector is decided by its first element, silently; a number of 2 or
+  more jumps to that position (`nrow(x)`, `shuffle$group`); numeric `NA` and any
+  non-empty string (even `"FALSE"`) count as TRUE. Use `isTRUE(...)`, `last()`/`tail(x, 1)`,
+  comparisons, `nrow(survey) == 0` guards.
+- **Surveys in a timed loop need an access window** (`expire_invitation_after`, plus
+  `expire_after` or a grace period); otherwise one ignored prompt stops the loop for that
+  participant.
 - **Data is append-only.** Every visit to a survey in a loop adds a row; read the latest
   with `tail(x, 1)` or `current(x)`. Nothing is ever overwritten.
 - **Bare item names only work within the same survey** (showif/value). Elsewhere write
@@ -99,6 +110,7 @@ Read the one you need, not all of them.
 | `references/testing.md` | Scenario format, test sessions, the local Docker sandbox |
 | `references/investigating.md` | How to answer "how does formr actually behave?" questions |
 | `references/unit-schemas.json` | Required and optional fields per unit type (what the upload validator checks) |
+| `references/run-semantics.md` | Precise model of run execution (who executes a unit, participant vs background queue vs API; per-unit rules; R value coercion; design checks). Tested on the engine; look up a rule `R-…` cited by `analyze_run` here |
 
 ## Patterns
 

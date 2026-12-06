@@ -34,7 +34,7 @@ The participant moves from one position to the next unless a branch redirects th
 - **Surveys collect data** — a `Survey` unit links to a survey definition (either existing `study_id` or inline `survey_data`).
 - **Emails are sent automatically** — `Email` units fire when reached (or on cron for `cron_only=1`).
 - **Pauses wait** — `Pause` units stall progress until a time, date, or duration passes. No user interaction; the page displays the `body` content.
-- **Waits are interactive pauses** — `Wait` units also stall progress, but participants can click through to advance early. The `body` field stores the **position number** to jump to on click.
+- **Waits are interactive pauses** — `Wait` units stall progress only while the participant is away. Any participant request that reaches or opens the Wait before it elapses jumps to the position stored in `body`; when it elapses (background queue), the run continues at the next position. There is no button: opening the run link is the "click". See *How Wait.body works*.
 - **External units execute R or redirect** — `External` units either redirect to a URL, or **execute full R code** (via OpenCPU) when the `address` field doesn't start with `http`. This enables SMS gateway calls, phone number transformation, and other dynamic logic.
 
 ### Position spacing
@@ -57,20 +57,32 @@ position 40: Endpage "thank you"
 
 ### Wait units — the key to ESM/diary designs
 
-`Wait` extends `Pause` with **interactive advancement**: participants can click through
-before the timer expires. This is essential for experience sampling and diary studies
+`Wait` extends `Pause` with **interactive advancement**: a participant who opens the run
+link before the timer expires jumps ahead. This is essential for experience sampling and diary studies
 where participants should be able to start a survey when they receive a notification.
 
 #### How Wait.body works
 
 The `body` field on a `Wait` unit is **not** display content — it is the **integer position**
-the participant jumps to when they click through. This enables the "advance-on-click" pattern:
+the participant jumps to. Which way the Wait goes depends on *who* executes it (tested on
+formr v1.15, run-semantics R-WAIT-1/2):
 
 ```
 Wait (body: survey_position, wait_minutes: 90)
-  → Participant clicks within 90 min → jumps to survey_position
-  → 90 min passes → timer expires → advance to next unit (e.g., reminder)
+  → any participant request before 90 min (opening the link, or the same request that
+    completed the unit before the Wait)              → jumps to survey_position at once
+  → reached or re-checked by the background queue   → holds (participant sees nothing)
+  → 90 min pass (queue)                             → next position (e.g. reminder)
 ```
+
+Consequences:
+
+- A Wait **directly after a Survey** never holds: the participant who submits the survey
+  reaches it in the same request and jumps to `body` immediately. To hold, put a Pause
+  before it (as in the ESM beep below), so the queue, not the participant, reaches it.
+- `analyze_run` warns about a Wait that directly follows a Survey.
+- The scenario step `advance` / `skip_wait` on a Wait goes to the **next** position (as if
+  the timer expired), not to `body`; `visit` or `execute` takes the `body` path.
 
 #### ESM beep pattern
 
@@ -91,7 +103,7 @@ position 50: SkipBackward or continue to next beep
 ```
 
 - **SkipForward** skips the beep if the time window has passed (e.g., `hour(now()) >= 12`)
-- **Wait** lets participants click through to the survey within the time window
+- **Wait** sends a participant who opens the link (e.g. from the push) to the survey within the time window; the SkipForward/Pause before it ensures the queue, not the participant, reaches it
 - **Email** (with `cron_only: 1`) sends the reminder only via cron, not on participant visit
 - After the ESM survey, logic loops back or advances to the next beep
 
@@ -193,7 +205,7 @@ Survey (wave 1) → Pause (1 year) → Email (invitation) → Survey (wave 2) �
 #### Reminder system (Wait + Email)
 ```
 Wait (body: 30, wait_minutes: 60)
-  → participant clicks → jumps to position 30 (survey)
+  → participant opens the link → jumps to position 30 (survey)
   → 60 min timer expires → advances to position 20 (email)
 Email (cron_only: 1)  → sends reminder only via cron
 ```
@@ -265,13 +277,13 @@ key building block for ESM/diary study designs.
 #### How it works
 
 When a participant arrives at a Wait unit:
-1. If they **click through** (interact with the page), they jump to the position
-   stored in `body`
+1. If the **participant's request** executes it (they open the link, or their own request
+   reaches it), they jump to the position stored in `body`
 2. If the **timer expires** (cron processes the unit), they advance to the next
    sequential position
 
 This creates two paths:
-- **Participant arrives** → Wait → clicks → jumps to `body` position (usually a survey)
+- **Participant arrives** → Wait → jumps to `body` position at once (usually a survey)
 - **Timer expires** (cron) → Wait → advance to next position (usually a reminder Email)
 
 #### Fields
@@ -281,7 +293,7 @@ This creates two paths:
 | `type` | string | `"Wait"` |
 | `position` | int | Position in the run |
 | `description` | string | Description |
-| `body` | **int** | The position number to jump to on click. **NOT display content.** |
+| `body` | **int** | The position a participant request jumps to before the Wait elapses. **NOT display content.** |
 | `wait_minutes` | decimal | Minutes to wait before advancing via cron |
 | `wait_until_time` | string | Time of day HH:MM:SS for additional time gate |
 | `wait_until_date` | string | Date for additional date gate |
@@ -300,13 +312,13 @@ This creates two paths:
 }
 ```
 
-- Participant clicks within 90 min → jumps to position 45 (ESM survey)
+- Participant opens the link within 90 min → jumps to position 45 (ESM survey)
 - 90 min passes (cron) → advances to position 31 (reminder Email)
 
 #### Critical: Wait body is a position, NOT content
 
-The `body` field on a Wait unit is the **integer position** to redirect to on
-click. Do NOT put HTML or markdown in it — that's what Pause `body` is for.
+The `body` field on a Wait unit is the **integer position** a participant is
+redirected to. Do NOT put HTML or markdown in it — that's what Pause `body` is for.
 If you write `"body": "<p>Click here</p>"`, formr will try to parse it as a
 position number and fail.
 
