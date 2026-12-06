@@ -1,24 +1,32 @@
-# Call an external API (e.g. SMS) from an External unit
+# External API Calls From an External Unit
 
-**Problem:** Trigger a third-party service — send an SMS, post to a webhook — as part of the run.
+*Problem.* A third-party service is triggered as part of the run, for example, to send
+an SMS or to post to a webhook.
 
-**When to use:** ESM/diary studies that text reminders, or any external HTTP integration.
+*Application.* Experience sampling method (ESM) and diary studies that send reminders by
+SMS, and other integrations via HTTP.
 
 ## Structure
 
-A Survey collecting the input (e.g. a tel item), then an External unit whose `address` is R code (not an http URL) that calls the API with httr. api_end: 0 = fire-and-forget; 1 = wait for callback.
+A Survey unit collects the required input (e.g., a `tel` item). An External unit follows
+whose `address` contains R code rather than an HTTP URL; the code calls the external
+application programming interface (API) with httr. With `api_end: 0`, formr proceeds
+immediately; with `api_end: 1`, it waits for a callback.
 
-## How it works
+## Mechanism
 
-Factor the reusable transform (phone normalisation, payload building) into the run's custom_r so every reminder unit calls one tested helper. Read gateway credentials from run SECRETS via the literal .formr$secret_<name> form — never hardcode them. See custom-r-and-secrets.
+Reusable transformations (phone number normalization, payload construction) are defined
+in the run's `custom_r`, so every reminder unit calls the same tested helper function
+(see the pattern `dry-r-functions`). Gateway credentials are read from run secrets in
+the literal form `.formr$secret_<name>` and are never written into the code.
 
-## Key R
+## Key R Code
 
-**helper in custom_r (DRY)**
+**Helper function in custom_r**
 
 ```r
-# --- put this in the run's custom_r (Settings -> R Functions) ---
-# Helpers must take their data as ARGUMENTS — custom_r functions cannot see inline-R variables.
+# --- in the run's custom_r (Settings > R Functions) ---
+# Helper functions receive data as arguments; they cannot access inline R variables.
 transform_phone_number <- function(number) {
   digits <- stringr::str_c(unlist(stringr::str_extract_all(number, "[0-9]")), collapse = "")
   loc <- stringr::str_locate(digits, "1[567]")[, 1]
@@ -26,22 +34,25 @@ transform_phone_number <- function(number) {
 }
 ```
 
-**External unit address**
+**Address of the External unit**
 
 ```r
-# --- in the External unit's address (R code) ---
-# Credentials come from run SECRETS as the literal .formr$secret_<name> form.
-to_number <- transform_phone_number(last(contact$phone))   # helper lives in custom_r
+# --- in the address of the External unit (R code) ---
+# Credentials are read from run secrets in the literal form .formr$secret_<name>.
+to_number <- transform_phone_number(last(contact$phone))   # helper defined in custom_r
 httr::GET("https://gate1.example.com/sms/sendsms.asp", query = list(
   receiver = to_number, sender = "MyStudy",
   msg = "Please complete today's short survey: https://example.org/run/today",
   id = .formr$secret_sms_id, pw = .formr$secret_sms_pw,
-  msgtype = "t", test = "1"))   # "1" = dry-run; "0" actually sends
+  msgtype = "t", test = "1"))   # "1" = test mode; "0" sends the message
 ```
 
-## Gotchas
+## Pitfalls
 
-- External runs R only when `address` is NOT an http(s) URL.
-- Keep test="1" (dry-run) until verified; "0" actually sends.
-- Secrets are injected only if the code literally contains .formr$secret_<name> (no dynamic get()).
-- custom_r helpers can't see inline-R variables — pass the phone number in as an argument.
+- An External unit evaluates R code only if `address` is not an HTTP(S) URL.
+- The gateway's test mode (`test = "1"`) should remain active until the unit has been
+  verified; `"0"` sends messages.
+- Secrets are provided only if the code contains `.formr$secret_<name>` literally;
+  dynamic access (e.g., with `get()`) does not work.
+- Helper functions in `custom_r` cannot access inline R variables; the phone number must
+  be passed as an argument.

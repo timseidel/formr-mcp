@@ -1,51 +1,78 @@
-# Stateless JSON state store (handle concurrency carefully)
+# JSON State Store for Shared State
 
-**Problem:** You need to accumulate structured shared state across participants (a social network, a booking grid, a running tally of objects) but formr has no mutable run-level store.
+*Problem.* Structured state must accumulate across participants (e.g., a social
+network, a booking grid, a running inventory), but formr provides no mutable run-level
+storage.
 
-**When to use:** Any growing, structured, cross-participant state: edges in a network, claimed slots, multi-field records that outlive a single survey.
+*Application.* Growing, structured state shared across participants, such as network
+edges, reserved time slots, or multifield records that persist beyond a single survey.
 
 ## Structure
 
-Each session stores its record(s) as a JSON string in a calculate item (one, or a few like edge_1/edge_2/edge_3). Because formr appends a new DB row on every evaluation, these accumulate a history automatically. To use the state, a `calculate` rebuilds the global picture: fetch every session's values with `join = TRUE`, parse each safely, row-bind, and resolve to the latest per key (dropping tombstones).
+Each session stores its records as a JSON string in a calculate item (one item, or
+several such as `edge_1`, `edge_2`, `edge_3`). Because formr appends a new database row at
+each evaluation, these items accumulate a history automatically. To use the state, a
+calculate item reconstructs the overall state: It retrieves the values of all sessions
+with `join = TRUE`, parses each value with error handling, combines the rows, and retains
+the most recent record per key, excluding deletion markers.
 
-## How it works
+## Mechanism
 
-formr storage is append-only by construction: every time a session evaluates a calculate item — including each pass through a SkipBackward loop — formr writes a NEW results row, keyed by session, iteration and timestamp. You cannot mutate a value in place or overwrite another session's data, so there are no lost writes. The care goes into READ and into races, not writes: (1) a session/item can have many rows, so resolve to the latest per key (group_by + filter timestamp == max, or last()); (2) reads are eventually consistent with no locking, so two participants acting at once each compute a snapshot that misses the other's just-written row — the hazard is duplicate DECISIONS (both claim the last slot, both get sent to the smaller cell), not lost data. Design so that's tolerable: over-allocate and reconcile, or make the decision idempotent; formr offers no atomic claim. covariate-balancing is a special case (one record per session, reconstructed by balancr).
+formr's storage is append-only: Each evaluation of a calculate item, including each
+iteration of a SkipBackward loop, writes a new row identified by session, iteration, and
+timestamp. Values cannot be modified in place, and no session can overwrite the data of
+another session, so writes are never lost. The design must instead address two aspects
+of reading:
 
-## Key R
+1. A session or item can have many rows, so the state must be reduced to the most recent
+   record per key (e.g., with `group_by()` and `filter(timestamp == max(timestamp))`, or
+   with `last()`).
+2. Reads are not synchronized. Two participants who act simultaneously each compute a
+   snapshot that lacks the other's newly written row. The risk is therefore duplicate
+   decisions (e.g., both reserve the last slot or both are assigned to the smaller
+   condition), not data loss. The design must tolerate such cases, for example, by
+   overallocating and reconciling later or by making decisions idempotent. formr offers
+   no atomic reservation.
 
-**safe_parse_json (tolerant, schema-matched fallback)**
+The pattern `covariate-balancing` is a special case with one record per session that is
+reconstructed by balancr.
+
+## Key R Code
+
+**safe_parse_json (tolerant parser with a schema-matched fallback)**
 
 ```r
-# Best kept in custom_r so every unit shares one tested parser (see dry-r-functions).
+# Preferably defined in custom_r, so that all units share one tested parser
+# (see the pattern dry-r-functions).
 safe_parse_json <- function(json_str) {
   fallback <- data.frame(
     timestamp = NA_character_, session = NA_character_,
     from = NA_character_, to = NA_character_, remove = NA_character_,
-    stringsAsFactors = FALSE)                 # columns must match what you read back
+    stringsAsFactors = FALSE)                 # columns must match the columns read back
   tryCatch({
     parsed <- jsonlite::fromJSON(json_str)
     if (!is.data.frame(parsed)) parsed <- as.data.frame(parsed, stringsAsFactors = FALSE)
     if (!all(c("from", "to") %in% names(parsed))) fallback else parsed
-  }, error = function(e) fallback)            # empty/garbled cell must not crash everyone
+  }, error = function(e) fallback)            # an empty or malformed cell must not fail
 }
 ```
 
-**write — append this session's record**
+**Writing: appending the session's record**
 
 ```r
-# value of a calculate item (e.g. edge_1). Re-evaluations add history; they don't overwrite.
+# Value of a calculate item (e.g., edge_1). Reevaluations add history rather than
+# overwriting it.
 formr_api_authenticate()
 record <- list(
-  timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%OS6"),   # ordering key: reconstruction keeps latest
+  timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%OS6"),   # ordering key for reconstruction
   session   = survey_run_sessions$session,
   from      = survey_run_sessions$session,
   to        = current(connect$target),
-  remove    = "FALSE")                                       # "TRUE" = tombstone (a deletion)
-jsonlite::toJSON(record, auto_unbox = TRUE)                  # formr stores this string as a new row
+  remove    = "FALSE")                                       # "TRUE" marks a deletion
+jsonlite::toJSON(record, auto_unbox = TRUE)                  # stored as a new row
 ```
 
-**read — reconstruct global state**
+**Reading: reconstructing the overall state**
 
 ```r
 formr_api_authenticate()
@@ -58,22 +85,36 @@ state <- raw |>
   dplyr::mutate(
     payload = stringr::str_trim(payload),
     payload = dplyr::if_else(stringr::str_starts(payload, stringr::fixed("[")),
-                             payload, paste0("[", payload, "]")),     # wrap a lone object as an array
+                             payload, paste0("[", payload, "]")),     # wrap a single object
     parsed  = purrr::map(payload, safe_parse_json)) |>
   tidyr::unnest(parsed) |>
   dplyr::filter(!is.na(from), !is.na(to)) |>
   dplyr::group_by(from, to) |>
-  dplyr::filter(timestamp == max(timestamp), remove != "TRUE") |>     # latest wins; drop tombstoned
+  dplyr::filter(timestamp == max(timestamp), remove != "TRUE") |>     # most recent; no deletions
   dplyr::slice(1) |> dplyr::ungroup()
 ```
 
-## Gotchas
+## Pitfalls
 
-- formr never overwrites: each calculate evaluation (and each loop iteration) appends a new row keyed by session + iteration + timestamp. Append-only is the data model, not something you implement — there are no lost writes to guard against.
-- The real hazard is races, not lost data: with no locking, concurrent participants act on snapshots that miss each other's pending rows (double-booking, both-to-smaller-cell). Make the outcome tolerable/idempotent — there is no atomic claim.
-- READ resolves history: a session/item can return several rows (one per iteration); collapse to the latest per key with group_by + filter(timestamp == max(...)) or last()/tail().
-- Deletions: you can't remove a row, so append a tombstone (remove = "TRUE") and drop it during reconstruction.
-- safe_parse_json's fallback schema must list EVERY column you read back — including `session` under join=TRUE — or unnest/bind_rows fails on a single bad cell.
-- jsonlite::fromJSON returns a list (not a data.frame) for a single object — coerce with as.data.frame; wrap a lone object as an array before parsing.
-- State grows unbounded across iterations/participants; keep payloads compact (result_log is MEDIUMTEXT but finite).
-- Factor safe_parse_json + the reconstruction into custom_r so every unit shares one tested copy (see dry-r-functions).
+- formr never overwrites values. Each evaluation of a calculate item, and each loop
+  iteration, appends a row identified by session, iteration, and timestamp. Append-only
+  storage is the data model rather than a feature to implement; lost writes do not occur.
+- The actual risk is concurrency: Without locking, simultaneous participants act on
+  snapshots that lack each other's pending rows (e.g., double reservations or assignment
+  of both to the smaller condition). Outcomes must be tolerable or idempotent, because
+  formr provides no atomic reservation.
+- Reading must resolve the history: A session or item can return several rows (one per
+  iteration), which are reduced to the most recent record per key with `group_by()` and
+  `filter(timestamp == max(...))`, or with `last()` or `tail()`.
+- Rows cannot be deleted. Deletions are recorded as markers (`remove = "TRUE"`) and are
+  excluded during reconstruction.
+- The fallback schema of `safe_parse_json()` must include every column that is read back,
+  including `session` with `join = TRUE`; otherwise, `unnest()` or `bind_rows()` fails on
+  a single malformed cell.
+- `jsonlite::fromJSON()` returns a list rather than a data frame for a single object. It
+  must be converted with `as.data.frame()`, or the object must be wrapped in an array
+  before parsing.
+- The state grows with every iteration and participant. Records should be kept compact,
+  because the storage column (MEDIUMTEXT) is finite.
+- `safe_parse_json()` and the reconstruction should be defined in `custom_r`, so that all
+  units share one tested implementation (see the pattern `dry-r-functions`).

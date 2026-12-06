@@ -1,20 +1,32 @@
-# Loading screen for heavy R computation
+# Loading Screen for Slow R Code
 
-**Problem:** A heavy calculate item hangs a page on its GET request, so participants stare at a frozen browser and drop out.
+*Problem.* A slow calculate item delays the delivery of its page, so participants see an
+unresponsive browser and may discontinue.
 
-**When to use:** Any time a calculate runs slow R (API calls, model fitting, balancing) and you want a 'please wait' message shown DURING the work.
+*Application.* Calculate items that evaluate slow R code (API requests, model fitting,
+balancing) and require a waiting message during the computation.
 
 ## Structure
 
-One Survey split into two pages by a hidden auto-submit. Page 1: a 'please wait' note + a submit with class 'hidden' and type_options "1" (~1 ms auto-submit). Page 2: the heavy `calculate` item, then a 'done' note + a normal submit.
+One Survey unit is divided into two pages by a hidden automatic submit. Page 1 contains
+a waiting message (a note item) and a submit item with the class `hidden` and
+`type_options` `"1"` (automatic submission after approximately 1 ms). Page 2 contains
+the slow calculate item, followed by a completion note and a regular submit item.
 
-## How it works
+## Mechanism
 
-A calculate runs server-side during the GET that renders ITS page; formr holds the response until it returns. If the calculate shares a page with the wait message, the page can't paint until the work is done. Splitting it onto page 2 behind a ~1 ms auto-submit means the browser keeps page 1 (the wait message) painted while page 2 — carrying the calculate — is computed.
+A calculate item is evaluated on the server while its page is requested, and formr
+delays the response until the evaluation is complete. If the calculate item is on the
+same page as the waiting message, the page cannot be displayed before the computation
+has finished. When the calculate item is placed on Page 2 behind an automatic submit,
+the browser continues to display Page 1 with the waiting message while Page 2 is
+computed.
 
-## Key R
+## Key R Code
 
-## Gotchas
+## Pitfalls
 
-- The auto-submit submit needs class 'hidden' and a STRING type_options ('1'); any small value works.
-- Put the wait note on the page BEFORE the calculate, never the same page.
+- The automatic submit item requires the class `hidden` and `type_options` as a string
+  (`'1'`); any small value works.
+- The waiting message must be placed on the page before the calculate item, never on the
+  same page.

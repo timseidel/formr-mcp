@@ -1,3 +1,5 @@
+import re
+
 KNOWN_TYPES = {
     "Survey", "Page", "Email",
     "Branch", "SkipForward", "SkipBackward",
@@ -6,6 +8,12 @@ KNOWN_TYPES = {
 }
 
 BRANCH_TYPES = {"Branch", "SkipForward", "SkipBackward"}
+
+# Item names, as formr checks them (Item::validate, SpreadsheetReader). An item formr
+# rejects is not just skipped: the survey gets no items and no results table, while the
+# upload still reports success. So reject such names here.
+ITEM_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{1,63}$")
+RESERVED_ITEM_NAMES = {"session_id", "created", "modified", "ended", "id", "study_id", "iteration"}
 
 # Items that MUST define choices (mirrors PHP $hasChoices = true, no auto-generation)
 CHOICES_REQUIRED = {
@@ -143,6 +151,7 @@ def validate_survey_data(survey_data: object, unit_label: str) -> list[str]:
     if len(items) == 0:
         errors.append(f"{unit_label}: 'survey_data.items' must have at least one item")
 
+    seen_names: dict[str, int] = {}
     for j, item in enumerate(items):
         if not isinstance(item, dict):
             errors.append(f"{unit_label}: item at index {j} must be a JSON object")
@@ -159,6 +168,23 @@ def validate_survey_data(survey_data: object, unit_label: str) -> list[str]:
         item_name = item.get("name")
         if not isinstance(item_name, str) or not item_name:
             errors.append(f"{unit_label}: item at index {j} is missing 'name'")
+        elif not ITEM_NAME_RE.match(item_name):
+            errors.append(
+                f"{unit_label}: item '{item_name}': invalid name. formr needs 2-64 characters: "
+                f"a letter first, then letters, digits or underscores (no spaces, dots, dashes)"
+            )
+        elif item_name.lower() in RESERVED_ITEM_NAMES:
+            errors.append(
+                f"{unit_label}: item '{item_name}': name is reserved by formr "
+                f"({', '.join(sorted(RESERVED_ITEM_NAMES))})"
+            )
+        elif item_name.lower() in seen_names:
+            errors.append(
+                f"{unit_label}: item '{item_name}': duplicate name (already item at index "
+                f"{seen_names[item_name.lower()]}; formr compares names case-insensitively)"
+            )
+        else:
+            seen_names[item_name.lower()] = j
 
         optional = item.get("optional")
         if optional is not None and (not isinstance(optional, int) or optional not in (0, 1)):
@@ -315,3 +341,30 @@ def validate_structure(data: dict) -> list[str]:
             )
 
     return errors
+
+
+def missing_after_upload(sent: dict, received: dict) -> list[str]:
+    """Surveys whose items formr did not create. formr imports the units even when a
+    survey's items fail its checks, and reports success; the survey is then left empty
+    (no results table). Compare what was sent with the structure formr returns."""
+    def surveys(structure: dict) -> dict[str, set[str]]:
+        out: dict[str, set[str]] = {}
+        for unit in structure.get("units") or []:
+            sd = unit.get("survey_data") if isinstance(unit, dict) else None
+            if isinstance(sd, dict) and sd.get("name"):
+                out[sd["name"]] = {i.get("name") for i in sd.get("items") or []
+                                   if isinstance(i, dict) and i.get("name")}
+        return out
+
+    got = surveys(received)
+    problems = []
+    for name, items in surveys(sent).items():
+        if name not in got:
+            problems.append(f"survey '{name}' is missing from the run")
+            continue
+        lost = sorted(items - got[name])
+        if lost and not got[name]:
+            problems.append(f"survey '{name}' has no items: formr rejected it")
+        elif lost:
+            problems.append(f"survey '{name}' lost items: {', '.join(lost)}")
+    return problems

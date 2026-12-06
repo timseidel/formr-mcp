@@ -115,23 +115,31 @@ Read the one you need, not all of them.
 ## Patterns
 
 Proven approaches mined from real complex runs. They explain structure, R idioms and
-gotchas; adapt them, don't paste them. The source is the published recipe collection,
-https://timseidel.github.io/website/formr/ (index: `formr/patterns.json`): if online, check
-it for recipes newer than this copy. Edit recipes there, not here
+gotchas; adapt them, don't paste them. The source is the patterns section of the formr
+handbook, https://timseidel.github.io/website/formr/ (index: `formr/patterns.json`): if
+online, check it for patterns newer than this copy. Edit patterns there, not here
 (`scripts/sync_patterns.py` copies them in).
 
 <!-- patterns:start -->
-| Pattern (`references/patterns/…`) | Solves |
-|---------|--------|
-| `adaptive-loop.md` | Repeat items until an estimate converges |
-| `balanced-assignment.md` | Assign each participant to the smaller (completion-weighted) condition |
-| `covariate-balancing.md` | Balance conditions on continuous covariates (`balancr`) |
-| `dry-r-functions.md` | Put repeated R into the run's `custom_r` |
-| `external-api-dispatch.md` | Call an outside API (e.g. SMS) from an External unit with run secrets |
-| `json-state-store.md` | Shared state across participants as JSON (append-only; races, not lost writes) |
-| `live-aggregate-feedback.md` | Show live results from all respondents |
-| `loading-screen.md` | Hide a slow calculation behind a "please wait" page |
-| `personalized-email.md` | Emails with inline R and a login link |
-| `pwa-esm.md` | ESM on the phone: run installed as a web app, push-notification beeps, email reminders, onboarding |
-| `waiting-room.md` | Hold participants until a batch is released |
+Level = the widest data the pattern's R reads. Prefer the lowest level that solves
+the problem; each level up adds speed, timing and credential problems.
+
+- **0** No R: Items and simple showifs only
+- **1** This participant: Their own answers: survey$item, current(), across surveys and over time
+- **2** This run: Everyone in the run: formr_api_authenticate() with no arguments
+- **3** Beyond the run: Other runs and outside services: credentials and run secrets
+
+| Pattern (`references/patterns/…`) | Level | Solves |
+|---------|-------|--------|
+| `adaptive-loop.md` | 1 | Administer items repeatedly until an estimate converges |
+| `balanced-assignment.md` (+ example run) | 2 | Assign each participant to the condition with fewer completed participants |
+| `covariate-balancing.md` | 2 | Balance conditions on continuous covariates (`balancr`) |
+| `dry-r-functions.md` | 1 | Define repeated R code once in the run's `custom_r` |
+| `external-api-dispatch.md` | 3 | Call an external service (e.g., SMS) from an External unit with run secrets |
+| `json-state-store.md` | 2 | Shared state across participants stored as JSON (append-only; concurrent decisions rather than lost writes) |
+| `live-aggregate-feedback.md` | 2 | Display results aggregated across all respondents in real time |
+| `loading-screen.md` | 1 | Display a waiting message while a slow calculation is evaluated |
+| `personalized-email.md` | 1 | Emails with inline R and a personal login link |
+| `pwa-esm.md` | 1 | ESM on the participant's phone: the run installed as a web app, push notification prompts, email reminders, and onboarding |
+| `waiting-room.md` | 2 | Hold participants until a group is released |
 <!-- patterns:end -->

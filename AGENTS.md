@@ -22,7 +22,7 @@ evals/                   study-building tasks to measure the toolkit
 ## Running and testing
 
 The skill ships inside the wheel (`skills/formr` → `formr_mcp/skill`, see pyproject), so
-`formr-mcp init` can install it from any installation. Release: sync the recipes from the
+`formr-mcp init` can install it from any installation. Release: sync the patterns from the
 website repo (`python scripts/sync_patterns.py`, see below), bump the version in
 `pyproject.toml`, `uv build`, check the sdist has no local files, `uv publish`.
 

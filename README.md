@@ -1,9 +1,16 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/timseidel/formr-mcp/main/assets/logo/logo-256.png" width="128" alt="formr-mcp logo">
+</p>
+
 # formr-mcp
 
 An agent toolkit for [formr](https://formr.org) studies: a small
 [MCP](https://modelcontextprotocol.io) server plus the **formr skill**. With it, an agent
 (Claude Code, opencode, Codex, Cursor, …) can design a run with a researcher, build it,
 test it on the real formr engine, and pull pretest data.
+
+formr-mcp is an independent project by Tim Seidel. It works with formr through formr's
+public API and is not an official formr or Rform product.
 
 ## Install: one line
 

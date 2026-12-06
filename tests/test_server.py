@@ -182,6 +182,28 @@ class TestUpdateRunStructureFromFile:
         assert "uploaded (1 units)" in result
         mock_client.put_run_structure.assert_awaited_once()
 
+    def test_upload_reports_survey_formr_left_empty(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        filepath = server_mod.run_filepath("demo")
+        filepath.parent.mkdir(parents=True, exist_ok=True)
+        structure = {
+            "name": "demo",
+            "units": [{"type": "Survey", "position": 10, "survey_data": {"name": "s", "items": [
+                {"type": "note", "name": "n1", "label": "Welcome", "optional": 1}
+            ]}}]
+        }
+        filepath.write_text(json.dumps(structure))
+
+        mock_client = AsyncMock()
+        mock_client.put_run_structure.return_value = {"units_imported": 1}
+        mock_client.get_run_structure.return_value = {
+            "units": [{"type": "Survey", "position": 10, "survey_data": {"name": "s", "items": []}}]
+        }
+        monkeypatch.setattr(server_mod, "_client", lambda ctx: mock_client)
+
+        with pytest.raises(ValueError, match="survey 's' has no items"):
+            asyncio.run(server_mod.update_run_structure_from_file("demo", ctx=MagicMock()))
+
     def test_validation_error_preserves_file(self, tmp_path, monkeypatch):
         monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
 

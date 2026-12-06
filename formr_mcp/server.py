@@ -30,7 +30,7 @@ from formr_mcp.client import FormrClient  # noqa: E402
 from formr_mcp.editing import renormalize_positions as editing_renormalize  # noqa: E402
 from formr_mcp.summarize import summarize_run_structure  # noqa: E402
 from formr_mcp.utils import run_filepath, validate_run_name  # noqa: E402
-from formr_mcp.validation import validate_structure  # noqa: E402
+from formr_mcp.validation import missing_after_upload, validate_structure  # noqa: E402
 
 RunName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{2,254}$", min_length=3, max_length=255)]
 
@@ -270,6 +270,13 @@ async def update_run_structure_from_file(name: RunName, ctx: Context = None) -> 
     client = (await _ready(ctx))
     await client.put_run_structure(name, structure)
     result = await client.get_run_structure(name)
+    problems = missing_after_upload(structure, result)
+    if problems:
+        raise ValueError(
+            f"Run '{name}': formr accepted the upload but did not create everything:\n"
+            + "\n".join(f"  - {p}" for p in problems)
+            + "\nformr shows its reason on the survey's page in the formr admin (and in its "
+              "error log). Fix run.json and upload again.")
     return f"Run '{name}': uploaded ({len(result.get('units', []))} units)."
 
 

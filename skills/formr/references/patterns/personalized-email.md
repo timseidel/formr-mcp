@@ -1,34 +1,43 @@
-# Personalized email with inline-R greeting and resume link
+# Personalized Email With a Resume Link
 
-**Problem:** Email a participant with a greeting adapted to their data and a personal link back into the run.
+*Problem.* A participant receives an email with a salutation based on their data and a
+personal link back into the run.
 
-**When to use:** Welcome / invitation / reminder emails in longitudinal or multi-session studies.
+*Application.* Welcome, invitation, and reminder emails in longitudinal and
+multisession studies.
 
 ## Structure
 
-An intake Survey collecting the address (+ any variable the greeting depends on), an optional SkipForward that skips the Email when the address is missing, then an Email whose body uses inline R for the salutation and the {{login_link}} placeholder for the resume link.
+An intake survey collects the email address and any variable on which the salutation
+depends. An optional SkipForward unit bypasses the Email unit when the address is
+missing. The Email unit's body uses inline R for the salutation and the placeholder
+`{{login_link}}` for the resume link.
 
-## How it works
+## Mechanism
 
-recipient_field names the survey item holding the address (e.g. intake$start_email, or 'most recent reported address'). account_id must be a real configured email account.
+`recipient_field` names the survey item that contains the address (e.g.,
+`intake$start_email`) or uses `most recent reported address`. `account_id` must refer to
+a configured email account.
 
-## Key R
+## Key R Code
 
 **Email body**
 
 ```r
 `r ifelse(intake$gender == 2, "Dear Ms.", ifelse(intake$gender == 1, "Dear Mr.", "Hello"))` participant,
 
-thanks for taking part. Your personal link to resume the study at any time:
+thank you for taking part. Your personal link to resume the study at any time:
 
 **{{login_link}}**
 
-This link always returns you to exactly where you last left off.
+This link always returns you to the point where you left off.
 ```
 
-## Gotchas
+## Pitfalls
 
-- Email SUBJECTS are plaintext — inline R (`` `r ...` ``) only works in the BODY.
-- Use the {{login_link}} placeholder; don't hand-build the link.
-- A wrong account_id is a common silent failure.
-- Don't use formr_connect()/formr_raw_results() — deprecated.
+- Email subjects are plain text; inline R (`` `r ...` ``) is evaluated only in the body.
+- The placeholder `{{login_link}}` should be used instead of a manually constructed
+  link.
+- An incorrect `account_id` is a frequent cause of emails that are not sent, without an
+  error being visible to participants.
+- `formr_connect()` and `formr_raw_results()` are deprecated and should not be used.

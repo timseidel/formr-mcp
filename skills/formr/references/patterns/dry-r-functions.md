@@ -1,24 +1,35 @@
-# Share repeating R via custom_r (keep runs DRY)
+# Shared R Functions in custom_r
 
-**Problem:** The same R (null/NA guards, JSON parsing, phone formatting, scoring) is copy-pasted into many conditions/calculates, so a fix means editing N places and each copy drifts.
+*Problem.* The same R code (guards against `NULL` and `NA`, JSON parsing, phone number
+formatting, scoring) is copied into many conditions and calculate items. A correction
+then requires editing every copy, and the copies diverge over time.
 
-**When to use:** Any run where ≥2 units share non-trivial R, or where a condition keeps re-deriving the same defensive scaffolding.
+*Application.* Runs in which two or more units share nontrivial R code, or in which
+conditions repeatedly reimplement the same defensive checks.
 
 ## Structure
 
-Define named functions and globals once in the run's custom_r store (Settings -> R Functions; the MCP setting `custom_r`). formr injects them before EVERY R evaluation, so they're callable by name in showif, value, condition, label, Page/Email body, and External code.
+Named functions and global objects are defined once in the run's `custom_r` setting
+(Settings > R Functions; the formr-mcp setting `custom_r`). formr inserts this code
+before every R evaluation, so the functions can be called by name in showifs, values,
+conditions, labels, Page and Email bodies, and External units.
 
-## How it works
+## Mechanism
 
-custom_r is the run-level analogue of custom CSS/JS. Read it from settings.custom_r in the structure file, write it with update_run_settings(custom_r=...). The single hard rule: a custom_r function CANNOT see variables from inline R code — it only sees its own arguments and globals, so pass survey data in explicitly (e.g. is_done(VIBE_SQ1_ready$ended)).
+`custom_r` is the run-level counterpart of custom CSS and JavaScript. It is stored in the
+structure file under `settings.custom_r` and can be updated with
+`update_run_settings(custom_r = ...)`. One restriction applies: A function in `custom_r`
+cannot access variables of the inline R code. It has access only to its arguments and to
+global objects, so survey data must be passed explicitly (e.g.,
+`is_done(VIBE_SQ1_ready$ended)`).
 
-## Key R
+## Key R Code
 
-**define once in custom_r**
+**Definition in custom_r**
 
 ```r
-# --- Settings -> R Functions (custom_r) — injected before EVERY R evaluation ---
-# Functions take data as arguments; they cannot see variables from inline R code.
+# --- Settings > R Functions (custom_r); inserted before every R evaluation ---
+# Functions receive data as arguments; they cannot access variables of inline R code.
 is_done <- function(ended_col) {
   !is.null(ended_col) && length(ended_col) > 0 && !all(is.na(ended_col))
 }
@@ -31,16 +42,18 @@ safe_parse_json <- function(json_str, fallback) {
 }
 ```
 
-**call from anywhere in the run**
+**Calls elsewhere in the run**
 
 ```r
-# --- then anywhere in the run (condition / value / showif / body) ---
-is_done(VIBE_SQ1_ready$ended)            # instead of re-writing the 6-line null/NA guard each time
-safe_parse_json(network_1, empty_edges)  # pass the data + fallback in as arguments
+# --- anywhere in the run (condition, value, showif, body) ---
+is_done(VIBE_SQ1_ready$ended)            # replaces the repeated NULL/NA guard
+safe_parse_json(network_1, empty_edges)  # data and fallback passed as arguments
 ```
 
-## Gotchas
+## Pitfalls
 
-- Functions take data as ARGUMENTS — they can't see inline-R variables.
-- custom_r round-trips in the structure file under settings.custom_r; update it with update_run_settings.
-- Good candidates: the 6-level exists/is.null/length/is.na guards, safe_parse_json, transform_phone_number, scoring formulas.
+- Functions receive data as arguments; they cannot access variables of inline R code.
+- `custom_r` is included in the structure file under `settings.custom_r`; it is updated
+  with `update_run_settings`.
+- Suitable candidates include multilevel `exists()`/`is.null()`/`length()`/`is.na()`
+  guards, `safe_parse_json()`, `transform_phone_number()`, and scoring formulas.

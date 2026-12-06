@@ -1,27 +1,36 @@
-# Dynamic condition balancing (smaller cell wins)
+# Dynamic Condition Balancing
 
-**Problem:** Assign each new participant to whichever experimental group currently has fewer COMPLETED sessions.
+_Example run: `balanced-assignment.run.json` (next to this file). Copy it to `formr/<run>/run.json` as a starting point; set `name` to the run's name._
 
-**When to use:** Between-subjects designs wanting roughly equal, completion-weighted cells without a fixed randomization list.
+*Problem.* Each new participant is assigned to the experimental condition that currently
+has fewer completed sessions.
+
+*Application.* Between-subjects designs that require approximately equal cell sizes,
+weighted by completion, without a fixed randomization list.
 
 ## Structure
 
-A `group_selector` Survey whose `calculate` (named e.g. `group`) does the assignment behind a loading screen, then your real questionnaire Survey that shows the group via `current(group_selector$group)` and records a completion flag the next person's balancing reads.
+A `group_selector` survey contains a calculate item (e.g., `group`) that performs the
+assignment behind a loading screen. The main questionnaire follows; it displays the
+group via `current(group_selector$group)` and records a completion indicator that the
+assignment of subsequent participants reads.
 
-## How it works
+## Mechanism
 
-The calculate fetches everyone's data, counts completed participants per cell, and returns the smaller one. Because the fetch is slow, wrap it in the loading-screen pattern.
+The calculate item retrieves the data of all participants, counts completed
+participants per condition, and returns the condition with fewer completions. Because
+the retrieval takes time, it should be combined with the pattern `loading-screen`.
 
-## Key R
+## Key R Code
 
 **calculate `group`**
 
 ```r
 library(dplyr)
-formr_api_authenticate()  # no args inside a run — formr injects a run-scoped token
+formr_api_authenticate()  # no arguments inside a run; formr provides a run-scoped token
 
-# join = TRUE across multiple surveys renames columns to <item>_<survey>, hence
-# group_group_selector / question_questionnaire below.
+# join = TRUE across several surveys renames columns to <item>_<survey>, hence
+# group_group_selector and question_questionnaire below.
 df <- formr_api_fetch_results(
   run_name   = .formr$run_name,
   surveys    = c("group_selector", "questionnaire"),
@@ -29,17 +38,21 @@ df <- formr_api_fetch_results(
   join       = TRUE
 )
 
-# Count only participants who COMPLETED the questionnaire (question == 1), so drop-outs
-# don't count against the cell they were assigned to.
+# Count only participants who completed the questionnaire (question == 1), so that
+# dropouts are not counted toward the condition to which they were assigned.
 completed <- !is.na(df$question_questionnaire) & df$question_questionnaire == 1
 n_exp  <- sum(completed & df$group_group_selector == "experimental", na.rm = TRUE)
 n_ctrl <- sum(completed & df$group_group_selector == "control",      na.rm = TRUE)
 
-ifelse(n_exp <= n_ctrl, "experimental", "control")  # smaller cell wins; tie -> experimental
+ifelse(n_exp <= n_ctrl, "experimental", "control")  # smaller cell; ties -> experimental
 ```
 
-## Gotchas
+## Pitfalls
 
-- join=TRUE renames columns to <item>_<survey> — reference df$group_group_selector, not df$group. This trips up nearly everyone.
-- Count only COMPLETED participants or drop-outs bias the cells.
-- `current(survey$item)` reads from a DIFFERENT survey in the same run; a bare variable only works on the calculate's own page.
+- `join = TRUE` renames columns to `<item>_<survey>`. The column is therefore
+  `df$group_group_selector`, not `df$group`. This is the most frequent error with this
+  pattern.
+- Only completed participants should be counted; otherwise, dropouts bias the cell
+  sizes.
+- `current(survey$item)` reads from another survey in the same run; a bare item name
+  works only on the calculate item's own page.

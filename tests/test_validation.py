@@ -77,3 +77,56 @@ class TestSurveyDataSettings:
         errors = validate_structure({"units": [unit]})
         paging_errors = [e for e in errors if "use_paging" in e]
         assert len(paging_errors) == 1
+
+# --- item names, as formr checks them ---------------------------------------------
+
+from formr_mcp.validation import missing_after_upload  # noqa: E402
+
+
+def _survey(*names):
+    return {"name": "s", "items": [{"type": "number", "name": n} for n in names]}
+
+
+@pytest.mark.parametrize("name", ["x", "n", "1abc", "_a", "my-item", "my.item", "my item", "a" * 65])
+def test_invalid_item_names_rejected(name):
+    errors = validate_survey_data(_survey(name), "Unit 10")
+    assert any("invalid name" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("name", ["ab", "age", "mood_1", "Q1a", "a" * 64])
+def test_valid_item_names_accepted(name):
+    assert validate_survey_data(_survey(name), "Unit 10") == []
+
+
+@pytest.mark.parametrize("name", ["created", "ended", "iteration", "session_id", "Ended"])
+def test_reserved_item_names_rejected(name):
+    errors = validate_survey_data(_survey(name), "Unit 10")
+    assert any("reserved" in e for e in errors), errors
+
+
+def test_duplicate_item_names_rejected_case_insensitively():
+    errors = validate_survey_data(_survey("age", "Age"), "Unit 10")
+    assert any("duplicate" in e for e in errors), errors
+
+
+def _run(*surveys):
+    return {"units": [{"type": "Survey", "position": 10 * (i + 1), "survey_data": s}
+                      for i, s in enumerate(surveys)]}
+
+
+def test_missing_after_upload_all_present():
+    sent = _run(_survey("age", "mood"))
+    assert missing_after_upload(sent, sent) == []
+
+
+def test_missing_after_upload_empty_survey():
+    sent = _run(_survey("age", "mood"))
+    got = _run({"name": "s", "items": []})
+    assert missing_after_upload(sent, got) == ["survey 's' has no items: formr rejected it"]
+
+
+def test_missing_after_upload_lost_items_and_missing_survey():
+    sent = _run(_survey("age", "mood"), {"name": "t", "items": [{"type": "note", "name": "hi"}]})
+    got = _run(_survey("age"))
+    assert missing_after_upload(sent, got) == ["survey 's' lost items: mood",
+                                               "survey 't' is missing from the run"]

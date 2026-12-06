@@ -1,0 +1,145 @@
+{
+  "name": "balanced-assignment",
+  "units": [
+    {
+      "type": "Survey",
+      "position": 10,
+      "description": "Condition assignment with loading screen",
+      "survey_data": {
+        "name": "group_selector",
+        "items": [
+          {
+            "type": "note",
+            "name": "wait_message",
+            "label": "<h3>Please wait while we determine your study group...</h3><p>This will only take a moment.</p>",
+            "optional": 1,
+            "class": "label_align_center",
+            "item_order": 1
+          },
+          {
+            "type": "submit",
+            "name": "autosubmit",
+            "label": "Continue",
+            "class": "hidden",
+            "type_options": "1",
+            "optional": 0,
+            "item_order": 2
+          },
+          {
+            "type": "calculate",
+            "name": "group",
+            "label": "Assigned group",
+            "value": "formr_api_authenticate()\ndf <- formr_api_fetch_results(run_name = .formr$run_name, surveys = c(\"group_selector\", \"questionnaire\"), item_names = c(\"group\", \"question\"), join = TRUE)\ncompleted <- !is.na(df$question_questionnaire) & df$question_questionnaire == 1\nn_exp <- sum(completed & df$group_group_selector == \"experimental\", na.rm = TRUE)\nn_ctrl <- sum(completed & df$group_group_selector == \"control\", na.rm = TRUE)\nifelse(n_exp <= n_ctrl, \"experimental\", \"control\")",
+            "optional": 1,
+            "item_order": 3
+          },
+          {
+            "type": "note",
+            "name": "done_message",
+            "label": "<p>You have been assigned. Click below to continue.</p>",
+            "optional": 1,
+            "class": "label_align_center",
+            "item_order": 4
+          },
+          {
+            "type": "submit",
+            "name": "continue_btn",
+            "label": "Continue to Survey",
+            "optional": 0,
+            "item_order": 5
+          }
+        ],
+        "settings": {
+          "add_percentage_points": 0,
+          "enable_instant_validation": 0
+        }
+      }
+    },
+    {
+      "type": "Survey",
+      "position": 20,
+      "description": "Main questionnaire with example items",
+      "survey_data": {
+        "name": "questionnaire",
+        "items": [
+          {
+            "type": "note",
+            "name": "header_note",
+            "label": "<h3>Main Questionnaire</h3><p>You are in the <strong>`r current(group_selector$group)`</strong> condition.</p>",
+            "optional": 1,
+            "class": "label_align_center",
+            "item_order": 1
+          },
+          {
+            "type": "mc",
+            "name": "enjoyment",
+            "label": "I enjoyed participating in this study.",
+            "optional": 0,
+            "choices": {
+              "1": "Strongly disagree",
+              "2": "Disagree",
+              "3": "Neutral",
+              "4": "Agree",
+              "5": "Strongly agree"
+            },
+            "item_order": 2
+          },
+          {
+            "type": "mc",
+            "name": "difficulty",
+            "label": "I found the tasks difficult.",
+            "optional": 0,
+            "choices": {
+              "1": "Strongly disagree",
+              "2": "Disagree",
+              "3": "Neutral",
+              "4": "Agree",
+              "5": "Strongly agree"
+            },
+            "item_order": 3
+          },
+          {
+            "type": "text",
+            "name": "comments",
+            "label": "Any final thoughts?",
+            "optional": 1,
+            "type_options": "500",
+            "item_order": 4
+          },
+          {
+            "type": "calculate",
+            "name": "question",
+            "label": "Completion flag",
+            "value": "1",
+            "optional": 1,
+            "item_order": 5
+          },
+          {
+            "type": "submit",
+            "name": "submit_btn",
+            "label": "Submit",
+            "optional": 0,
+            "item_order": 6
+          }
+        ],
+        "settings": {
+          "add_percentage_points": 1,
+          "enable_instant_validation": 0
+        }
+      }
+    },
+    {
+      "type": "Endpage",
+      "position": 30,
+      "description": "Thank you page",
+      "body": "<h3>Thank you for participating!</h3><p>Your responses have been recorded. You may now close this window.</p>"
+    }
+  ],
+  "settings": {
+    "description": "Example run for the formr pattern \"Dynamic condition balancing\": each new participant is assigned to the condition with fewer completed responses.",
+    "custom_r": "library(dplyr)",
+    "custom_js": "",
+    "custom_css": ""
+  },
+  "files": []
+}
