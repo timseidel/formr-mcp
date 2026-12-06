@@ -51,6 +51,12 @@ mocked client). For end-to-end checks use the local formr sandbox
   deployed version. An offline simulator was tried and removed: it produced false
   positives faster than it could be calibrated. Keep static checks to things that are
   certainly wrong.
+  The run-semantics checks in `analysis.py` (`_check_run_semantics`) follow this: each
+  warning states behaviour that was tested on the engine and cites its rule in
+  `skills/formr/references/run-semantics.md`. That file is copied from the website repo
+  (`formr/spec/`), where `scripts/probe_run_semantics.sh` runs its conformance cases against
+  the local sandbox. Add a check only for a rule tagged `[T:…]`, and re-run the cases
+  there after a formr upgrade.
 - **Files, not payloads.** Structures and data go to `formr/<run>/…`; tools return short
   summaries.
 - **Study folder.** `formr/<run>/run.json`, `scenarios/`, `data/` (gitignored, the

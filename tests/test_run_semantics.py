@@ -1,0 +1,133 @@
+"""Static checks derived from the run-semantics spec (formr v1.15.0, tested on the engine).
+
+Each test builds the smallest run that triggers one check, and a variant that must not."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from formr_mcp.analysis import _check_branch_flow, _check_run_semantics
+
+
+def survey(pos, name="s", **settings):
+    return {"type": "Survey", "position": pos, "survey_data": {"name": name, "items": [], "settings": settings}}
+
+
+def page(pos):
+    return {"type": "Page", "position": pos, "body": "end"}
+
+
+def skip(pos, cond, target, t="SkipForward", **kw):
+    return {"type": t, "position": pos, "condition": cond, "if_true": target,
+            "automatically_jump": 1, "automatically_go_on": 1, **kw}
+
+
+def rules(units, settings=None):
+    s = {"name": "t", "units": units}
+    if settings is not None:
+        s["settings"] = settings
+    return [f["message"].rsplit("run-semantics ", 1)[-1].rstrip(")") for f in _check_run_semantics(s)]
+
+
+def test_clean_run_has_no_findings():
+    assert rules([survey(10), skip(20, "isTRUE(s$x > 3)", 40), page(30), page(40)]) == []
+
+
+def test_last_unit_not_a_stop_point():
+    assert "R-MOVE-2" in rules([survey(10)])
+    assert "R-MOVE-2" not in rules([survey(10), page(20)])
+
+
+def test_numeric_condition_is_a_computed_jump():
+    assert "R-SKIP-5" in rules([skip(10, "nrow(diary)", 30), page(20), page(30)])
+    assert "R-SKIP-5" in rules([skip(10, "40", 30), page(20), page(30)])
+    # comparisons and the boolean 1/0 are fine
+    assert "R-SKIP-5" not in rules([skip(10, "nrow(diary) < 3", 30), page(20), page(30)])
+    assert "R-SKIP-5" not in rules([skip(10, "1", 30), page(20), page(30)])
+    # a call followed by an operator is not a single call
+    assert "R-SKIP-5" not in rules([skip(10, "sum(x) > 2", 30), page(20), page(30)])
+
+
+def test_bare_value_condition():
+    assert "R-SKIP-4" in rules([skip(10, "shuffle$group", 30), page(20), page(30)])
+    assert "R-SKIP-4" not in rules([skip(10, "shuffle$group == 2", 30), page(20), page(30)])
+
+
+def test_delayed_skip_flags():
+    assert "R-SKIP-7" in rules([skip(10, "TRUE", 30, automatically_jump=0), page(20), page(30)])
+
+
+def test_loop_without_waiting_unit():
+    units = [{"type": "Shuffle", "position": 10, "groups": 2}, skip(20, "nrow(shuffle) < 3", 10, "SkipBackward"), page(30)]
+    assert "R-EXEC-3" in rules(units)
+    units[0] = survey(10)
+    assert "R-EXEC-3" not in rules(units)
+
+
+def test_too_many_automated_units_in_a_row():
+    units = [skip(p, "FALSE", 999) for p in range(10, 130, 10)] + [page(130)]
+    assert "R-EXEC-3" in rules(units)
+    assert "R-EXEC-3" not in rules(units[1:])
+
+
+def test_survey_in_timed_loop_needs_a_start_window():
+    def loop(**st):
+        return [survey(10, "intake"), {"type": "Pause", "position": 20, "wait_minutes": 60},
+                survey(30, "diary", **st), skip(40, "nrow(diary) < 14", 20, "SkipBackward"), page(50)]
+    assert rules(loop()).count("R-SURVEY-3") == 1               # no window at all
+    assert rules(loop(expire_invitation_after=60)).count("R-SURVEY-3") == 1   # no grace/inactivity
+    assert "R-SURVEY-3" not in rules(loop(expire_invitation_after=60, expire_after=15))
+    # the intake is outside the loop and not flagged
+    assert all("intake" not in m for m in [f["message"] for f in _check_run_semantics({"units": loop()})])
+
+
+def test_wait_after_survey_jumps():
+    units = [survey(10), {"type": "Wait", "position": 20, "wait_minutes": 60, "body": 40}, page(30), page(40)]
+    assert "R-WAIT-1" in rules(units)
+    units[0] = {"type": "Pause", "position": 10, "wait_minutes": 5}
+    assert "R-WAIT-1" not in rules(units)
+
+
+def test_wait_reached_through_a_loop_jumps():
+    # the handbook's pwa-esm prompt loop shape (engine case C40)
+    units = [survey(10, "schedule"),
+             {"type": "Wait", "position": 20, "wait_minutes": 60, "body": 60},
+             {"type": "PushMessage", "position": 30},
+             {"type": "Wait", "position": 35, "wait_minutes": 20, "body": 40},
+             survey(40, "prompt"), skip(50, "TRUE", 20, "SkipBackward"),
+             survey(60, "selfreport"), skip(70, "TRUE", 20, "SkipBackward"), page(80)]
+    msgs = [f["message"] for f in _check_run_semantics({"units": units}) if "R-WAIT-1" in f["message"]]
+    assert len(msgs) == 1 and "position 20" in msgs[0]     # the response-window Wait (35) is fine
+    # a Pause in front of the loop target makes the queue reach the Wait
+    units.insert(1, {"type": "Pause", "position": 15, "wait_minutes": 1})
+    for u in units:
+        if u.get("if_true") == 20:
+            u["if_true"] = 15
+    assert not [f for f in _check_run_semantics({"units": units}) if "R-WAIT-1" in f["message"]]
+
+
+def test_wait_target_is_reachable():
+    units = [survey(10), {"type": "Wait", "position": 20, "wait_minutes": 60, "body": 40}, page(30), page(40)]
+    unreachable = [f for f in _check_branch_flow({"units": units}) if "unreachable" in f["message"]]
+    assert unreachable == []
+
+
+def test_minutes_override_time_of_day():
+    units = [{"type": "Pause", "position": 10, "wait_minutes": 60, "wait_until_time": "20:00"}, page(20)]
+    assert "R-PAUSE-1" in rules(units)
+    units[0]["wait_minutes"] = None
+    assert "R-PAUSE-1" not in rules(units)
+
+
+def test_cron_only_email_after_survey():
+    units = [survey(10), {"type": "Email", "position": 20, "cron_only": 1}, page(30)]
+    assert "R-EMAIL-1" in rules(units)
+    units[0] = {"type": "Pause", "position": 10, "wait_minutes": 60}
+    assert "R-EMAIL-1" not in rules(units)
+
+
+def test_cron_disabled_with_pauses():
+    units = [{"type": "Pause", "position": 10, "wait_minutes": 60}, page(20)]
+    assert "R-QUEUE-1" in rules(units, {"cron_active": 0})
+    assert "R-QUEUE-1" not in rules(units, {"cron_active": 1})
+    assert "R-QUEUE-1" not in rules(units, {})   # unknown: say nothing

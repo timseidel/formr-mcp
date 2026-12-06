@@ -340,6 +340,13 @@ def _check_branch_flow(structure: dict) -> list[dict]:
 
     for pos, target, utype in branch_targets:
         successors[pos].add(target)
+    # A Wait jumps to its body position (run-semantics R-WAIT-1): that target is reachable.
+    for p, unit in positions.items():
+        if unit.get("type") == "Wait":
+            try:
+                successors[p].add(int(unit.get("body")))
+            except (TypeError, ValueError):
+                pass
 
     reachable = set()
     stack = [min_pos]
@@ -365,15 +372,17 @@ def _check_branch_flow(structure: dict) -> list[dict]:
                             "severity": "warning",
                             "message": f"Wait body value '{body}' at position {p} is not a valid position "
                                        f"in this run. Valid positions: {sorted(all_positions)}. "
-                                       f"Wait body is the position to jump to on click, not display content.",
+                                       f"Wait body is the position the participant jumps to when they reach or "
+                                       f"open the Wait before it elapses, not display content.",
                             "location": f"Wait body at position {p}",
                         })
                 except (ValueError, TypeError):
                     findings.append({
                         "severity": "error",
                         "message": f"Wait body should be an integer position number, not '{body}'. "
-                                   f"Wait body is the position to jump to when the participant clicks through, "
-                                   f"NOT display content. Use Pause units for display text.",
+                                   f"Wait body is the position the participant jumps to when they reach or "
+                                   f"open the Wait before it elapses, NOT display content. Use Pause "
+                                   f"units for display text.",
                         "location": f"Wait body at position {p}",
                     })
 
@@ -567,6 +576,200 @@ def _check_item_quality(structure: dict) -> list[dict]:
     return findings
 
 
+# ── Run-semantics checks ─────────────────────────────────────────────
+# Each check states engine behaviour that was tested on formr v1.15.0 and cites the rule in
+# the run-semantics spec (skills/formr/references/run-semantics.md, from the website repo's
+# formr/spec/). Warnings say what WILL happen; whether that is intended is the author's call.
+
+_AUTOMATED = {"SkipForward", "SkipBackward", "Branch", "Email", "PushMessage", "Shuffle"}
+_SKIPS = {"SkipForward", "SkipBackward", "Branch"}
+_ENDS = {"Page", "Endpage"}
+_MAX_UNITS_PER_REQUEST = 11
+# Calls that return a count or a number, not TRUE/FALSE.
+_NUMERIC_CALL_RE = re.compile(
+    r"^\s*(nrow|ncol|length|sum|max|min|mean|median|round|floor|ceiling|as\.numeric|as\.integer|which)\s*\(")
+_BARE_COLUMN_RE = re.compile(r"^\s*(\w+)\$(\w+)\s*$")
+_NUMBER_RE = re.compile(r"^\s*-?\d+(\.\d+)?\s*$")
+
+
+def _single_call(expr: str) -> bool:
+    """True if `expr` is one call whose first '(' closes at the very end."""
+    expr = expr.strip()
+    start = expr.find("(")
+    if start < 0 or not expr.endswith(")"):
+        return False
+    depth = 0
+    for i, ch in enumerate(expr[start:], start):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i == len(expr) - 1
+    return False
+
+
+def _num(value: Any) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _check_run_semantics(structure: dict) -> list[dict]:
+    findings: list[dict] = []
+    units = [u for u in structure.get("units", []) if isinstance(u, dict) and isinstance(u.get("position"), int)]
+    if not units:
+        return findings
+    units.sort(key=lambda u: u["position"])
+    by_pos = {u["position"]: u for u in units}
+    order = [u["position"] for u in units]
+
+    def warn(rule: str, message: str, location: str, severity: str = "warning") -> None:
+        findings.append({"severity": severity, "message": f"{message} (run-semantics {rule})", "location": location})
+
+    # Control-flow predecessors: the previous position (unless it is a Stop Point), and every
+    # skip whose if_true / Wait whose body points here.
+    preds: dict[int, set[int]] = {p: set() for p in order}
+    for i, p in enumerate(order):
+        if i > 0 and by_pos[order[i - 1]].get("type") not in _ENDS:
+            preds[p].add(order[i - 1])
+        u = by_pos[p]
+        target = u.get("if_true") if u.get("type") in _SKIPS else u.get("body") if u.get("type") == "Wait" else None
+        try:
+            target = int(target) if target is not None else None
+        except (TypeError, ValueError):
+            target = None
+        if target in preds:
+            preds[target].add(p)
+
+    def survey_reaches(p: int) -> int | None:
+        """A Survey from which the participant's own request reaches p through automated units only."""
+        seen, stack = set(), list(preds[p])
+        while stack:
+            q = stack.pop()
+            if q in seen:
+                continue
+            seen.add(q)
+            t = by_pos[q].get("type")
+            if t == "Survey":
+                return q
+            if t in _AUTOMATED:
+                stack.extend(preds[q])
+        return None
+
+    # D1: a run must end in a Stop Point, or participants who move past the last unit are
+    # ended silently (no final page).
+    last = units[-1]
+    if last.get("type") not in _ENDS:
+        warn("R-MOVE-2", f"The last unit (position {last['position']}, {last.get('type')}) is not a Stop Point: "
+             f"a participant who moves past it is ended without a final page", f"Position {last['position']}")
+
+    # D4: more than 11 automated units in a row: one request stops after 11, and the rest
+    # wait for the participant's next visit.
+    run_start = None
+    for i, p in enumerate(order + [None]):
+        auto = p is not None and by_pos[p].get("type") in _AUTOMATED
+        if auto and run_start is None:
+            run_start = i
+        elif not auto and run_start is not None:
+            n = i - run_start
+            if n > _MAX_UNITS_PER_REQUEST:
+                warn("R-EXEC-3", f"{n} automated units in a row (positions {order[run_start]}-{order[i - 1]}): "
+                     f"formr executes at most {_MAX_UNITS_PER_REQUEST} units per request, so participants stop "
+                     f"after position {order[run_start + _MAX_UNITS_PER_REQUEST - 1]} until their next visit",
+                     f"Positions {order[run_start]}-{order[i - 1]}")
+            run_start = None
+
+    for u in units:
+        p, t = u["position"], u.get("type", "")
+        loc = f"{t} at position {p}"
+
+        if t in _SKIPS:
+            cond = (u.get("condition") or "").strip()
+            # D8: a numeric condition is a computed jump target.
+            if _NUMBER_RE.match(cond) and round(float(cond)) >= 2:
+                warn("R-SKIP-5", f"{t} at position {p}: the condition is the number {cond}, which formr "
+                     f"treats as a jump to position {round(float(cond))}, ignoring if_true", loc)
+            elif _NUMERIC_CALL_RE.match(cond) and _single_call(cond):
+                warn("R-SKIP-5", f"{t} at position {p}: the condition `{cond}` returns a number, not TRUE/FALSE. "
+                     f"formr jumps to the position equal to that number (if 2 or more), ignoring if_true. "
+                     f"Write a comparison, e.g. `{cond} < 3`", loc)
+            elif _BARE_COLUMN_RE.match(cond):
+                warn("R-SKIP-4", f"{t} at position {p}: the condition `{cond}` is a bare value. A number of 2 or "
+                     f"more is a jump to that position, a string is TRUE unless empty or \"0\", and NA halts. "
+                     f"Write a comparison, e.g. `isTRUE({cond} == 1)`", loc)
+            # D12: delayed skips are deprecated and wait for a visit after queue cascades.
+            for flag in ("automatically_jump", "automatically_go_on"):
+                if flag in u and u.get(flag) in (0, "0", False):
+                    warn("R-SKIP-7", f"{t} at position {p} has {flag} = 0: when the background queue reaches it "
+                         f"(after a Pause), it does not route until the participant visits again. "
+                         f"This mode is deprecated; set it to 1", loc)
+
+            # D3: a loop with no unit that waits runs all passes in one request.
+            target = u.get("if_true")
+            if t == "SkipBackward" and isinstance(target, int) and target <= p:
+                body = [by_pos[q] for q in order if target <= q <= p]
+                if body and all(b.get("type") in _AUTOMATED for b in body):
+                    warn("R-EXEC-3", f"The loop from position {target} to {p} contains no unit that waits "
+                         f"(Survey, Pause, Wait, External): every pass runs in the same request, and the request "
+                         f"stops after {_MAX_UNITS_PER_REQUEST} units", loc)
+                # D5/D6: surveys in a timed loop need an access window.
+                if any(b.get("type") in ("Pause", "Wait") for b in body):
+                    for b in body:
+                        sd = b.get("survey_data") if b.get("type") == "Survey" else None
+                        st = sd.get("settings") if isinstance(sd, dict) else None
+                        if not isinstance(st, dict):
+                            continue
+                        x, y, z = (_num(st.get(k)) for k in
+                                   ("expire_invitation_after", "expire_invitation_grace", "expire_after"))
+                        sname = sd.get("name", "?")
+                        if x == 0:
+                            warn("R-SURVEY-3", f"Survey '{sname}' at position {b['position']} is inside the timed "
+                                 f"loop {target}-{p} but has no start window (expire_invitation_after = 0): "
+                                 f"a participant who ignores one invitation stays at this survey and receives no "
+                                 f"further invitations", f"Survey '{sname}' at position {b['position']}")
+                        elif y == 0 and z == 0:
+                            warn("R-SURVEY-3", f"Survey '{sname}' at position {b['position']} in the timed loop "
+                                 f"{target}-{p} has a start window but neither a grace period nor an inactivity "
+                                 f"limit: a participant who submits one page and leaves stays at this survey",
+                                 f"Survey '{sname}' at position {b['position']}")
+
+        if t == "Wait":
+            # D11: the participant's own request that completes a survey reaches the Wait
+            # (directly or through skips, emails, pushes) before it elapses, so it jumps to body at once.
+            src = survey_reaches(p)
+            if src is not None:
+                how = "directly follows" if src == order[order.index(p) - 1] else "is reached through automated units from"
+                warn("R-WAIT-1", f"Wait at position {p} {how} the Survey at position {src}: the participant who "
+                     f"completes that survey reaches the Wait in the same request, before it elapses, and jumps "
+                     f"to its body position {u.get('body')} at once instead of waiting. To hold participants, put "
+                     f"a Pause before the Wait so the background queue reaches it", loc)
+
+        if t in ("Pause", "Wait"):
+            # D14: minutes win over a time of day.
+            if _num(u.get("wait_minutes")) and (u.get("wait_until_time") or "").strip() not in ("", "00:00", "00:00:00"):
+                warn("R-PAUSE-1", f"{t} at position {p} sets both wait_minutes and wait_until_time: the time of "
+                     f"day is ignored and the {t} ends {u.get('wait_minutes')} min after arrival", loc)
+
+        if t == "Email" and str(u.get("cron_only", 0)) not in ("0", "", "None", "False"):
+            # D16: reached by the participant's own request, a cron_only email is skipped for good.
+            src = survey_reaches(p)
+            if src is not None:
+                warn("R-EMAIL-1", f"Email at position {p} has cron_only and is reached from the Survey at position "
+                     f"{src} in the participant's own request: it is skipped there (never sent, not deferred)", loc)
+
+    # D13: deadlines are acted on by the background queue only with cron enabled.
+    settings = structure.get("settings") or {}
+    if isinstance(settings, dict) and str(settings.get("cron_active", "")) in ("0", "False"):
+        timed = [u["position"] for u in units if u.get("type") in ("Pause", "Wait")]
+        if timed:
+            warn("R-QUEUE-1", f"cron is disabled for this run, but it has Pause/Wait units at {timed}: they end "
+                 f"only when the participant opens the link again", "Run settings")
+
+    return findings
+
+
 # ── Main analysis function ───────────────────────────────────────────
 
 def analyze_run(name: str) -> str:
@@ -577,7 +780,7 @@ def analyze_run(name: str) -> str:
 
     findings = (_check_variable_references(structure) + _check_branch_flow(structure)
                 + _check_item_consistency(structure) + _check_common_mistakes(structure)
-                + _check_item_quality(structure))
+                + _check_item_quality(structure) + _check_run_semantics(structure))
 
     expressions = _extract_r_expressions(structure)
     r_note = ""
