@@ -1,0 +1,30 @@
+{
+ "description": "three right in a row straight away",
+ "steps": [
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "answer": {
+    "answer": 12
+   }
+  },
+  {
+   "expect": {
+    "text": "You needed 3 attempts"
+   }
+  },
+  {
+   "expect": {
+    "text": "Well done"
+   }
+  }
+ ]
+}

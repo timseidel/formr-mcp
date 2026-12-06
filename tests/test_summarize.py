@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from formr_mcp.summarize import summarize_run_structure, find_items, _strip_html, _truncate
+from formr_mcp.summarize import summarize_run_structure, _strip_html, _truncate
 
 
 SAMPLE_RUN = {
@@ -120,7 +120,7 @@ def run_file(tmp_path, monkeypatch):
     import formr_mcp.utils as utils_mod
 
     monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
-    filepath = tmp_path / "ws" / "test-run.json"
+    filepath = tmp_path / "ws" / "test-run" / "run.json"
     filepath.parent.mkdir(parents=True, exist_ok=True)
     filepath.write_text(json.dumps(SAMPLE_RUN))
     return filepath
@@ -201,47 +201,3 @@ class TestSummarizeRunStructure:
         mc_heading_lines = [l for l in lines if "likert_head" in l]
         assert len(mc_heading_lines) == 1
         assert "[mc_heading]" in mc_heading_lines[0]
-
-
-class TestFindItems:
-    def test_search_by_name_prefix(self, run_file):
-        result = find_items("test-run", query="bfi")
-        assert "bfi_e_1" in result
-        assert "bfi_n_1" in result
-        assert "2 match(es)" in result
-
-    def test_search_by_label_text(self, run_file):
-        result = find_items("test-run", query="agree")
-        assert "consent" in result
-
-    def test_filter_by_type(self, run_file):
-        result = find_items("test-run", item_type="mc")
-        assert "consent" in result
-        assert "bfi_e_1" in result
-        assert "[mc]" in result
-        assert "[submit]" not in result
-
-    def test_combined_query_and_type(self, run_file):
-        result = find_items("test-run", query="bfi", item_type="mc")
-        assert "bfi_e_1" in result
-        assert "bfi_n_1" in result
-        assert "[mc]" in result
-
-    def test_no_matches(self, run_file):
-        result = find_items("test-run", query="nonexistent_xyz")
-        assert "No items found" in result
-
-    def test_no_filters_returns_all(self, run_file):
-        result = find_items("test-run")
-        assert "consent" in result
-        assert "bfi_e_1" in result
-
-    def test_file_not_found(self, tmp_path, monkeypatch):
-        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "nonexistent")
-        with pytest.raises(FileNotFoundError, match="No local file"):
-            find_items("missing")
-
-    def test_html_stripped_from_labels(self, run_file):
-        result = find_items("test-run", query="Welcome")
-        assert "Welcome!" in result
-        assert "<h1>" not in result

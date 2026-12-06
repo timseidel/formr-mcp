@@ -275,7 +275,8 @@ class TestAnalyzeRun:
 
 
 class TestPageEndpageBlocking:
-    def test_endpage_with_subsequent_units_warns(self):
+    def test_screen_out_endpage_reached_by_branch_is_fine(self):
+        """Classic screen-out: branch jumps past an Endpage. Nothing is unreachable."""
         structure = _make_structure([
             {"type": "Survey", "position": 10, "description": "screening"},
             _make_branch("screening$eligible==1", 40, 20),
@@ -284,15 +285,17 @@ class TestPageEndpageBlocking:
             {"type": "Endpage", "position": 50, "body": "Thank you"},
         ])
         findings = _check_branch_flow(structure)
-        # Endpage at 30 has Survey at 40 after it, but it's reachable via branch
-        # so should NOT warn about being unreachable. But should warn about
-        # Endpage at 30 blocking flow to 40 if no branch skips over it.
-        # Actually, since 20 branches to 40, 40 is reachable.
-        # 30 is between 20 and 40 sequentially but 20 skips to 40.
-        # The sequential successor of 30 is 40.
-        # So 30 does block the sequential path from 30→40.
-        endpage_warnings = [f for f in findings if "permanently ends" in f["message"]]
-        assert len(endpage_warnings) >= 1
+        assert not [f for f in findings if "unreachable" in f["message"]]
+
+    def test_unit_after_endpage_without_branch_is_unreachable(self):
+        structure = _make_structure([
+            {"type": "Survey", "position": 10, "description": "survey"},
+            {"type": "Endpage", "position": 20, "body": "Goodbye"},
+            {"type": "Survey", "position": 30, "description": "orphan"},
+        ])
+        findings = _check_branch_flow(structure)
+        msgs = [f["message"] for f in findings if "unreachable" in f["message"]]
+        assert len(msgs) == 1 and "Position 30" in msgs[0]
 
     def test_endpage_at_end_no_warning(self):
         structure = _make_structure([

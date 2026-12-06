@@ -3,7 +3,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from server import _normalize_survey_choices
+from formr_mcp.server import _normalize_survey_choices
 
 
 def test_mc_with_choices_sets_choice_list():

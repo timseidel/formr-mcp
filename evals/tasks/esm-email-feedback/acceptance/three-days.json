@@ -1,0 +1,81 @@
+{
+ "description": "three days with real email delivery, then the mean mood",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Robin",
+    "email": "{{inbox}}"
+   }
+  },
+  {
+   "wait": 70
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect_email": {
+    "to": "{{inbox}}",
+    "subject": "Diary day 1 of 3",
+    "body": "Robin",
+    "within": 300
+   }
+  },
+  {
+   "expect_email": {
+    "to": "{{inbox}}",
+    "subject": "Diary day 1 of 3",
+    "body": "code=",
+    "within": 60
+   }
+  },
+  {
+   "answer": {
+    "mood": 2
+   }
+  },
+  {
+   "wait": 70
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect_email": {
+    "to": "{{inbox}}",
+    "subject": "Diary day 2 of 3",
+    "body": "Robin",
+    "within": 300
+   }
+  },
+  {
+   "answer": {
+    "mood": 3
+   }
+  },
+  {
+   "wait": 70
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect_email": {
+    "to": "{{inbox}}",
+    "subject": "Diary day 3 of 3",
+    "body": "Robin",
+    "within": 300
+   }
+  },
+  {
+   "answer": {
+    "mood": 4
+   }
+  },
+  {
+   "expect": {
+    "text": "Your average mood was 3.0"
+   }
+  }
+ ]
+}

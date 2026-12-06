@@ -1,0 +1,10 @@
+{
+  "name": "formr",
+  "version": "0.2.0",
+  "description": "Build, test and run formr studies with an agent: the formr skill plus the formr-mcp server (fetch/upload runs, scenario tests on the real engine, participant data to files).",
+  "author": { "name": "Tim Seidel" },
+  "homepage": "https://github.com/timseidel/formr-mcp",
+  "repository": "https://github.com/timseidel/formr-mcp",
+  "license": "MIT",
+  "keywords": ["formr", "survey", "psychology", "esm", "research"]
+}

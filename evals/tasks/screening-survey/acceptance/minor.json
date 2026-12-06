@@ -1,0 +1,4 @@
+{"steps": [
+  {"answer": {"age": 16, "consent": 1}},
+  {"expect": {"text": "not eligible"}}
+]}

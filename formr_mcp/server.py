@@ -1,0 +1,416 @@
+"""formr MCP server: a small set of actions. Knowledge lives in the formr skill."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import webbrowser
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, AsyncIterator, Literal
+
+from dotenv import dotenv_values, load_dotenv
+from pydantic import Field
+
+# .env in the project folder wins; the repo's own .env is the fallback for `uv run server.py`.
+load_dotenv(Path.cwd() / ".env")
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+from mcp.server.fastmcp import FastMCP  # noqa: E402
+from mcp.server.fastmcp.server import Context  # noqa: E402
+from mcp.types import ClientCapabilities, RootsCapability, ToolAnnotations  # noqa: E402
+
+from formr_mcp import data as data_mod  # noqa: E402
+from formr_mcp import utils  # noqa: E402
+from formr_mcp import scenarios as scen  # noqa: E402
+from formr_mcp.analysis import analyze_run as run_analysis  # noqa: E402
+from formr_mcp.auth import check_credentials  # noqa: E402
+from formr_mcp.client import FormrClient  # noqa: E402
+from formr_mcp.editing import renormalize_positions as editing_renormalize  # noqa: E402
+from formr_mcp.summarize import summarize_run_structure  # noqa: E402
+from formr_mcp.utils import run_filepath, validate_run_name  # noqa: E402
+from formr_mcp.validation import validate_structure  # noqa: E402
+
+RunName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{2,254}$", min_length=3, max_length=255)]
+
+BASE_URL = os.getenv("FORMR_BASE_URL", "")
+CLIENT_ID = os.getenv("FORMR_CLIENT_ID", "")
+CLIENT_SECRET = os.getenv("FORMR_CLIENT_SECRET", "")
+FLOWCHART_URL = os.getenv("FLOWCHART_URL", "https://formr-flowchart-test.tim-seidel.workers.dev")
+
+VALID_SETTINGS = {
+    "title", "description", "footer_text", "public_blurb",
+    "privacy", "tos", "header_image_path", "custom_css", "custom_js",
+    "custom_r", "cron_active", "expiresOn",
+    "expire_cookie_value", "expire_cookie_unit", "public", "locked",
+}
+
+INSTRUCTIONS = """Actions for building, testing and running formr studies (formr = survey
+framework for psychology research). How to design runs, write formr R, use patterns and
+test is in the `formr` skill — load it before building or changing a run. If the skill is
+not installed, tell the user: setup instructions are in the formr-mcp README.
+
+STUDY FOLDER: each run lives in formr/<run>/ in the current project: run.json (structure),
+scenarios/*.json (tests), data/ (pulled results, gitignored). Commit the rest.
+
+WORKFLOW: get_run_structure_to_file → edit formr/<run>/run.json directly → analyze_run →
+update_run_structure_from_file → run_scenarios. Insert units at in-between positions
+(e.g. 25), then renormalize_positions keeps all if_true / Wait references intact.
+
+DATA POLICY: participant data may be pulled for development and pretests.
+  - pull_results pulls TEST sessions only unless include_real=True.
+  - Before include_real=True (or any R/API call that reads real participants' data), ask
+    the user unless they already said so for this run in this conversation.
+  - Data goes to files. Read only the columns you need; never paste raw participant data
+    into chat. Every pull is logged in formr/access.log.
+  - Credentials sit in .env: the user should use one API client per project and revoke it
+    when the project ends.
+
+SETUP: .env with FORMR_BASE_URL, FORMR_CLIENT_ID, FORMR_CLIENT_SECRET (scopes: run:read
+run:write survey:read data:read session:read session:write). Auth errors mean .env is
+missing or wrong."""
+
+
+@asynccontextmanager
+async def lifespan(server: FastMCP) -> AsyncIterator[FormrClient]:
+    err = check_credentials(BASE_URL, CLIENT_ID, CLIENT_SECRET)
+    if err:
+        import sys
+        print(f"formr-mcp: authentication not configured.\n{err}", file=sys.stderr)
+    client = FormrClient(BASE_URL, CLIENT_ID, CLIENT_SECRET)
+    try:
+        yield client
+    finally:
+        await client.aclose()
+
+
+mcp = FastMCP("formr-mcp", lifespan=lifespan, instructions=INSTRUCTIONS)
+
+READ = ToolAnnotations(readOnlyHint=True)
+WRITE = ToolAnnotations(destructiveHint=False, idempotentHint=False, openWorldHint=False)
+
+
+
+
+
+def _client(ctx: Context) -> FormrClient:
+    return ctx.request_context.lifespan_context
+
+
+_project_clients: dict[Path, FormrClient] = {}
+
+
+def _root_path(uri: str) -> Path | None:
+    from urllib.parse import unquote, urlparse
+    u = urlparse(uri)
+    return Path(unquote(u.path)) if u.scheme == "file" else None
+
+
+async def _project_folder(ctx: Context) -> Path:
+    """The user's project folder: the client's first file root (MCP roots), else the
+    working directory. A server started by an app (e.g. Claude Desktop) runs in `/`, so
+    the working directory alone is not enough."""
+    try:
+        check = getattr(ctx.session, "check_client_capability", None)
+        if check is not None and not check(ClientCapabilities(roots=RootsCapability())):
+            raise LookupError("client has no roots")  # asking would never be answered
+        roots = (await asyncio.wait_for(ctx.session.list_roots(), timeout=5)).roots
+        for r in roots:
+            path = _root_path(str(r.uri))
+            if path and path.is_dir():
+                return path
+    except Exception:  # client without roots support
+        pass
+    cwd = Path.cwd()
+    if cwd == Path("/") or not os.access(cwd, os.W_OK):
+        raise RuntimeError(
+            "formr-mcp doesn't know your project folder: the client sent no roots and the "
+            f"server runs in {cwd}. Start the server in the project folder, or set "
+            "FORMR_WORKSPACE_DIR to <project>/formr in its environment.")
+    return cwd
+
+
+async def _ready(ctx: Context) -> FormrClient:
+    """Per tool call: use the calling session's project folder for formr/ and, if that
+    folder has a .env with formr credentials, a client for that project. One server
+    process (e.g. Claude Desktop's) can then serve several projects at once."""
+    client = _client(ctx)
+    if os.getenv("FORMR_WORKSPACE_DIR") or utils.WORKSPACE_DIR != Path("formr"):
+        return client  # explicitly configured
+    project = await _project_folder(ctx)
+    utils.use_workspace(project / "formr")
+    if project not in _project_clients:
+        env = dotenv_values(project / ".env") if (project / ".env").exists() else {}
+        if env.get("FORMR_BASE_URL") and env.get("FORMR_CLIENT_ID") and env.get("FORMR_CLIENT_SECRET"):
+            if env.get("AGENTMAIL_API_KEY"):
+                os.environ["AGENTMAIL_API_KEY"] = env["AGENTMAIL_API_KEY"]
+            if "FORMR_API_PREFIX" in env:
+                os.environ["FORMR_API_PREFIX"] = env["FORMR_API_PREFIX"] or ""
+            _project_clients[project] = FormrClient(
+                env["FORMR_BASE_URL"], env["FORMR_CLIENT_ID"], env["FORMR_CLIENT_SECRET"])
+        else:
+            _project_clients[project] = client
+    return _project_clients[project]
+
+
+# ── account and runs ──────────────────────────────────────────────────
+
+@mcp.tool(annotations=READ)
+async def whoami(ctx: Context = None) -> dict:
+    """Check the connection: the authenticated user, the server, and the token's scopes."""
+    me = await (await _ready(ctx)).get_user_me()
+    keep = ("email", "first_name", "last_name", "admin", "scopes", "allowed_runs")
+    return {"server": (await _ready(ctx)).base_url.rstrip("/"),
+            "study_folder": str(utils.workspace_dir().resolve()),
+            **{k: me.get(k) for k in keep if k in me}}
+
+
+@mcp.tool(annotations=READ)
+async def list_runs(name: RunName | None = None, ctx: Context = None) -> list[dict]:
+    """List your runs, or get one run (with its settings) by exact name."""
+    if name is not None:
+        validate_run_name(name)
+        return [await (await _ready(ctx)).get_run(name)]
+    return await (await _ready(ctx)).get_runs()
+
+
+@mcp.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
+async def create_run(name: RunName, ctx: Context = None) -> dict:
+    """Create an empty run (name: a-z, 0-9, hyphens, 3-255 chars, starts with a letter)."""
+    validate_run_name(name)
+    return await (await _ready(ctx)).create_run(name)
+
+
+@mcp.tool(annotations=ToolAnnotations(destructiveHint=True, idempotentHint=False, openWorldHint=False))
+async def delete_run(name: RunName, ctx: Context = None) -> str:
+    """Permanently delete a run and ALL its data. Confirm with the user first."""
+    validate_run_name(name)
+    await (await _ready(ctx)).delete_run(name)
+    return f"Run '{name}' has been deleted."
+
+
+@mcp.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
+async def update_run_settings(name: RunName, settings: dict, ctx: Context = None) -> dict:
+    """Change run settings; pass only what changes. Keys: title, description, public
+    (0 = test only, 2 = anyone with the link), locked, custom_css, custom_js, custom_r
+    (R functions available in every R evaluation), cron_active, expiresOn, footer_text,
+    public_blurb, privacy, tos, header_image_path, expire_cookie_value, expire_cookie_unit.
+    Secret values are set in the formr admin UI, not here."""
+    validate_run_name(name)
+    val = settings.get("use_material_design")
+    if val is not None and val != 0:
+        raise ValueError(
+            "'use_material_design' must be 0 or omitted. "
+            "Material Design is a legacy theme that is not supported. "
+            "Use custom_css to style the survey instead."
+        )
+    settings.pop("use_material_design", None)
+    unknown = set(settings) - VALID_SETTINGS
+    if unknown:
+        raise ValueError(
+            f"Unknown settings: {', '.join(sorted(unknown))}. "
+            f"Valid settings: {', '.join(sorted(VALID_SETTINGS))}"
+        )
+    client = (await _ready(ctx))
+    await client.patch_run(name, settings)
+    return await client.get_run(name)
+
+
+# ── structure: fetch, check, upload ───────────────────────────────────
+
+@mcp.tool(annotations=READ)
+async def get_run_structure_to_file(name: RunName, ctx: Context = None) -> str:
+    """Download the run structure to formr/<name>/run.json (previous copy → run.json.bak).
+    Returns a one-line summary; read or edit the file itself."""
+    validate_run_name(name)
+    await _ready(ctx)
+    filepath = run_filepath(name)
+    bak = filepath.with_suffix(".json.bak")
+    structure = await (await _ready(ctx)).get_run_structure(name)
+    if filepath.exists():
+        os.replace(filepath, bak)
+    with open(filepath, "w", encoding="utf-8") as f:
+        json.dump(structure, f, indent=2, ensure_ascii=False)
+    note = f" (previous version in {bak.name})" if bak.exists() else ""
+    return f"Run '{name}': wrote {len(structure.get('units', []))} units to {filepath}{note}"
+
+
+def _normalize_survey_choices(structure: dict) -> None:
+    """Inline survey items with 'choices' also need 'choice_list' (set to the item's
+    name); formr's importer silently drops their choices otherwise."""
+    for unit in structure.get("units", []):
+        if unit.get("type") == "Survey" and isinstance(unit.get("survey_data"), dict):
+            items = unit["survey_data"].get("items", [])
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict) and item.get("choices") and not item.get("choice_list"):
+                        if item.get("name"):
+                            item["choice_list"] = item["name"]
+
+
+@mcp.tool(annotations=WRITE)
+async def update_run_structure_from_file(name: RunName, ctx: Context = None) -> str:
+    """Validate formr/<name>/run.json and upload it, replacing the run's structure.
+    Returns validation errors to fix, or a summary on success."""
+    validate_run_name(name)
+    await _ready(ctx)
+    filepath = run_filepath(name)
+    if not filepath.exists():
+        raise FileNotFoundError(
+            f"No local file for run '{name}' at {filepath}. "
+            f"Call get_run_structure_to_file(\"{name}\") first."
+        )
+    with open(filepath, encoding="utf-8") as f:
+        structure = json.load(f)
+    _normalize_survey_choices(structure)
+    errors = validate_structure(structure)
+    if errors:
+        raise ValueError("Structure validation failed:\n" + "\n".join(f"  - {e}" for e in errors))
+    client = (await _ready(ctx))
+    await client.put_run_structure(name, structure)
+    result = await client.get_run_structure(name)
+    return f"Run '{name}': uploaded ({len(result.get('units', []))} units)."
+
+
+@mcp.tool(annotations=READ)
+async def summarize_run(name: RunName, detail: Literal["units", "items"] = "items", ctx: Context = None) -> str:
+    """Readable overview of formr/<name>/run.json: units, conditions and (detail='items')
+    survey items, HTML stripped. Cheaper than reading a large run.json."""
+    validate_run_name(name)
+    await _ready(ctx)
+    return summarize_run_structure(name, detail=detail)
+
+
+@mcp.tool(annotations=READ)
+async def analyze_run(name: RunName, ctx: Context = None) -> str:
+    """Fast static checks of formr/<name>/run.json: R syntax (if R is installed), references
+    to unknown surveys/items, branch targets, unreachable units, common mistakes. Reports
+    only problems. Static checks cannot tell how formr behaves; run_scenarios can."""
+    validate_run_name(name)
+    await _ready(ctx)
+    return run_analysis(name)
+
+
+@mcp.tool(annotations=WRITE)
+async def renormalize_positions(name: RunName, spacing: Annotated[int, Field(ge=1)] = 10, ctx: Context = None) -> str:
+    """Renumber units in formr/<name>/run.json to spacing, 2*spacing, … in their current
+    order, updating every if_true and Wait body reference. Use after inserting units at
+    in-between positions or deleting units."""
+    validate_run_name(name)
+    await _ready(ctx)
+    return editing_renormalize(name, spacing=spacing)
+
+
+# ── testing on the real engine ────────────────────────────────────────
+
+@mcp.tool(annotations=WRITE)
+async def run_scenarios(name: RunName, scenario: str | None = None, ctx: Context = None) -> str:
+    """Run scenario tests from formr/<name>/scenarios/*.json (or just `scenario`) against the
+    server: each one walks a NEW test session through the real engine (answers survey pages,
+    checks position / unit / page text). Upload the structure first. Format: formr skill,
+    references/testing.md."""
+    validate_run_name(name)
+    return await scen.run_scenarios((await _ready(ctx)), name, scenario)
+
+
+@mcp.tool(annotations=WRITE)
+async def test_session(
+    name: RunName,
+    action: Literal["create", "status", "move_to", "execute", "advance", "history"],
+    code: str | None = None,
+    position: int | None = None,
+    ctx: Context = None,
+) -> str:
+    """Drive one test session by hand, for debugging. create → new test session (returns
+    code and participant link); status → position and current unit; move_to (position) →
+    force to a position; execute → run the engine; advance → end the current unit and move
+    on; history → units this session went through. Only works on testing sessions."""
+    validate_run_name(name)
+    client = (await _ready(ctx))
+    if action == "create":
+        code = await client.create_test_session(name)
+        url = await scen.participant_url(client, name)
+        return f"Test session: {code}\nParticipant link: {url}?code={code}"
+    if not code:
+        raise ValueError("code is required for this action")
+    s = await client.get_session(name, code)
+    if not s.get("testing"):
+        raise ValueError("Refusing: this is not a test session.")
+    if action == "move_to":
+        if position is None:
+            raise ValueError("position is required for move_to")
+        await client.session_action(name, code, "move_to_position", position=position)
+    elif action in ("execute", "advance"):
+        await client.session_action(name, code, action)
+    elif action == "history":
+        rows = await client.get_unit_sessions(name, code)
+        return "\n".join(
+            f"pos {r.get('position')} {r.get('unit_type')} it={r.get('iteration')} "
+            f"created={r.get('created')} ended={r.get('ended')} expired={r.get('expired')} "
+            f"result={r.get('result')}" for r in rows) or "No unit sessions."
+    s = await client.get_session(name, code)
+    unit = s.get("current_unit") or {}
+    return (f"Session at position {s.get('position')} ({unit.get('type')}"
+            f"{' – ' + unit['description'] if unit.get('description') else ''}), "
+            f"ended={s.get('ended')}")
+
+
+# ── data ──────────────────────────────────────────────────────────────
+
+@mcp.tool(annotations=READ)
+async def run_sessions(name: RunName, ctx: Context = None) -> str:
+    """Where participants are: session counts per position, split test/real and
+    active/ended. Good for monitoring a live run and finding drop-off points."""
+    validate_run_name(name)
+    return await data_mod.session_overview((await _ready(ctx)), name)
+
+
+@mcp.tool(annotations=READ)
+async def pull_results(
+    name: RunName,
+    include_real: bool = False,
+    surveys: list[str] | None = None,
+    items: list[str] | None = None,
+    ctx: Context = None,
+) -> str:
+    """Download survey results to formr/<name>/data/<survey>.csv and return a summary
+    (row counts, columns; no values). TEST sessions only unless include_real=True: ask the
+    user before pulling real participants' data. Optionally limit to surveys / items."""
+    validate_run_name(name)
+    return await data_mod.pull_results((await _ready(ctx)), name, include_real, surveys, items)
+
+
+# ── visual ────────────────────────────────────────────────────────────
+
+@mcp.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=False, openWorldHint=True))
+async def open_flowchart(name: RunName, ctx: Context = None) -> str:
+    """Open an interactive flowchart of formr/<name>/run.json in the browser. Uploads the
+    structure (no participant data) to the formr Flowchart Generator; link expires in 24h."""
+    validate_run_name(name)
+    await _ready(ctx)
+    filepath = run_filepath(name)
+    if not filepath.exists():
+        raise FileNotFoundError(f"No local file for run '{name}'. Call get_run_structure_to_file(\"{name}\") first.")
+    structure = json.loads(filepath.read_text(encoding="utf-8"))
+    if not isinstance(structure, dict) or "units" not in structure:
+        raise ValueError(f"Invalid run structure in {filepath}: missing 'units' key")
+    payload = json.dumps(structure, separators=(",", ":"))
+    if len(payload) > 1024 * 1024:
+        raise ValueError(f"Run structure is too large ({len(payload) / 1024:.0f} KB). Maximum size is 1 MB.")
+    import httpx
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(f"{FLOWCHART_URL}/api/share", content=payload,
+                                 headers={"Content-Type": "application/json"}, timeout=30)
+        resp.raise_for_status()
+        result = resp.json()
+    webbrowser.open(result["url"])
+    return f"Flowchart link for run '{name}' (expires in 24h):\n\n  {result['url']}"
+
+
+def main() -> None:
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

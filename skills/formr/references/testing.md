@@ -1,0 +1,73 @@
+# Testing runs
+
+Static checks (`analyze_run`) catch typos. Only the formr engine itself can tell you how a
+run behaves, so test there.
+
+## Scenario tests
+
+A scenario walks a **new test session** through the uploaded run, like a participant,
+and checks where it ends up. Put scenarios in `formr/<run>/scenarios/<name>.json` and run
+them with `run_scenarios(run)` or `run_scenarios(run, scenario="<name>")`. Results of the
+last run are in `scenarios/.last-run.json`.
+
+```json
+{
+  "description": "under-18s are screened out",
+  "steps": [
+    {"expect": {"position": 10, "unit_type": "Survey"}},
+    {"answer": {"age": 16, "consent": 1}},
+    {"expect": {"position": 50, "text": "Not eligible"}}
+  ]
+}
+```
+
+Steps run in order; each has one key:
+
+| Step | Does |
+|------|------|
+| `{"answer": {"item": value, ...}}` | Submits the current survey page. Multi-select: a list. Items you leave out are sent empty, like a browser would; if a required one is missing, formr shows the page again and the scenario fails with that message. One `answer` per page. Pages that contain none of the given items (instructions, pages with only hidden calculations that a browser would auto-submit) are submitted as they are first, up to 5. |
+| `{"visit": true}` | Opens the participant page; this runs the engine, like a reload. |
+| `{"move_to": 30}` | Forces the session to a position, then visits. Good for starting mid-run. |
+| `{"execute": true}` | Runs the engine through the API without a page view. |
+| `{"advance": true}` | Ends the current unit and moves on (the admin "next" button). Use it to get past a Pause/Wait without waiting. |
+| `{"skip_wait": true}` | Advances past Pause/Wait units until the session is somewhere else. Use it for "the next day" in diaries; it doesn't skip Emails, so a stuck Email still shows up. |
+| `{"expect_email": {"to": "…@agentmail.to", "subject": "Day 1", "body": "Anna", "within": 180}}` | Waits until an email to that address arrives (sent since the scenario started) with `subject` in its subject and `body` in its text. Needs an AgentMail inbox and its key as `AGENTMAIL_API_KEY` in `.env`. `name+tag@agentmail.to` addresses keep scenarios apart. |
+| `{"wait": 70}` | Pauses the scenario (up to 300 s). formr rate-limits emails per sender and recipient (for test sessions by default 3 a minute and 10 an hour), so space out email "days". |
+| `{"expect": {...}}` | Checks `position`, `unit_type` (`Survey`, `Page`, `Pause`, …), `ended` (true/false) and/or `text` (must appear on the participant page). |
+
+What to cover:
+
+- each branch in both directions (eligible / screened out, each condition);
+- each loop: one iteration in, then the exit condition;
+- every Endpage text the participant should see;
+- an item with `showif`: answer so it is hidden and so it is shown.
+
+Limits: time-based units (Pause/Wait until tomorrow, cron-driven reminders) don't elapse
+during a scenario. Step over them with `advance`, or test the timing in the local sandbox.
+Emails are sent for real from test sessions too (testing only changes rate limits). Never
+use real people's addresses in scenarios. To test delivery, use an AgentMail inbox you
+control with `expect_email`; otherwise test the no-address path.
+
+Scenario sessions are marked as test sessions in formr. They show up in `run_sessions`
+as "test" and are what `pull_results` pulls by default.
+
+## One session by hand
+
+`test_session(run, "create")` returns a code and a participant link the user can open in a
+browser. Then `status`, `move_to` (position), `execute`, `advance`, `history` (every unit
+the session went through, with iteration, expiry and result). It refuses to touch
+non-test sessions.
+
+## The local sandbox
+
+The formr dev setup (https://github.com/rubenarslan/formr_dev_docker) runs a complete
+formr (web app, database, OpenCPU, cron) on the user's machine. Point a second `.env` at it
+(`FORMR_BASE_URL=http://localhost`) and you can:
+
+- upload the run and run the same scenarios there, without touching the real server;
+- read the database directly for questions the API can't answer (what exactly got
+  stored, `survey_unit_sessions` rows, expiry times): `docker exec formr_db mysql …`;
+- trigger the cron or change the clock to test Pause/Wait and reminders.
+
+The sandbox's R packages and settings can differ from the production server, so confirm
+important results with a scenario on the real server too.

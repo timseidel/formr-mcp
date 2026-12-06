@@ -1,0 +1,101 @@
+{
+ "name": "eval-diary",
+ "settings": {},
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "intake",
+   "survey_data": {
+    "name": "evintake",
+    "settings": {},
+    "items": [
+     {
+      "type": "text",
+      "name": "name",
+      "label": "What should we call you?"
+     },
+     {
+      "type": "email",
+      "name": "email",
+      "label": "Your email address for the daily invitation",
+      "optional": 1
+     },
+     {
+      "type": "submit",
+      "name": "next1",
+      "label": "Start"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Pause",
+   "position": 20,
+   "description": "until 18:00",
+   "wait_until_time": "18:00:00",
+   "body": "Your next diary entry opens at 18:00. We'll email you."
+  },
+  {
+   "type": "SkipForward",
+   "position": 25,
+   "description": "no address: skip the email",
+   "condition": "is.na(evintake$email) || evintake$email == \"\"",
+   "if_true": 40,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Email",
+   "position": 30,
+   "description": "daily invitation",
+   "account_id": 1,
+   "recipient_field": "most recent reported address",
+   "subject": "Your daily diary",
+   "body": "Hi `r evintake$name`, your diary is open: {{login_link}}",
+   "cron_only": 0
+  },
+  {
+   "type": "Survey",
+   "position": 40,
+   "description": "diary",
+   "survey_data": {
+    "name": "evdiary",
+    "settings": {},
+    "items": [
+     {
+      "type": "mc",
+      "name": "stress",
+      "label": "How stressed were you today?",
+      "choices": {
+       "1": "1",
+       "2": "2",
+       "3": "3",
+       "4": "4",
+       "5": "5"
+      }
+     },
+     {
+      "type": "submit",
+      "name": "next2",
+      "label": "Save"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipBackward",
+   "position": 50,
+   "description": "next day",
+   "condition": "nrow(evdiary) < 14",
+   "if_true": 20,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Endpage",
+   "position": 60,
+   "body": "Study complete. Thank you!"
+  }
+ ]
+}

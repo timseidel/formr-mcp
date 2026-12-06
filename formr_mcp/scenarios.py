@@ -1,0 +1,353 @@
+"""Scenario tests: walk a fresh TEST session through the real formr engine.
+
+A scenario lives in formr/<run>/scenarios/<name>.json::
+
+    {
+      "description": "under-18 is screened out",
+      "steps": [
+        {"answer": {"age": 16, "consent": 1}},
+        {"expect": {"position": 50, "text": "Not eligible"}}
+      ]
+    }
+
+Steps (one key each, run in order):
+  answer:   {item: value, ...}  submit the current survey page like a participant
+                                (lists for multi-select). Unlisted fields stay empty.
+  visit:    true                open the participant page (this runs the engine,
+                                like a participant reloading)
+  move_to:  <position>          force the session to a position, then visit
+  execute:  true                run the engine via the API without a page view
+  advance:  true                end the current unit and move on (like the admin button)
+  skip_wait: true               advance past Pause/Wait units (time-based) until something else
+  wait:     <seconds>           pause the scenario (max 300), e.g. to stay under formr's
+                                per-recipient email rate limit between "days"
+  expect:   {position, unit_type, ended, text}
+                                check the session; `text` must appear on the page
+  expect_email: {to, subject, body, within}
+                                wait (default 180 s) for an email to `to` that arrived
+                                since the scenario started, with `subject` in its subject
+                                and `body` in its text. Reads an AgentMail inbox
+                                (AGENTMAIL_API_KEY); `to` must be that inbox's address.
+
+Every run starts with a new test session, so scenarios never touch real data. Test
+sessions are marked `testing` in formr and are excluded from pull_results' default.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import json
+import os
+import re
+from html import unescape
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from formr_mcp.client import FormrClient
+from formr_mcp.utils import run_dir
+
+
+def run_url(base_url: str, run: str) -> str:
+    """Participant URL of a run. FORMR_RUN_URL may be a template with {run}
+    (e.g. https://{run}.formr.org/); default: <base_url>/<run>/."""
+    tpl = os.getenv("FORMR_RUN_URL", "")
+    if tpl:
+        return tpl.replace("{run}", run)
+    return base_url.rstrip("/") + f"/{run}/"
+
+
+async def participant_url(client: FormrClient, run: str) -> str:
+    """The run's own link from the API (right for every server layout), else run_url()."""
+    try:
+        link = (await client.get_run(run)).get("link")
+    except Exception:
+        link = None
+    return link or run_url(client.base_url, run)
+
+
+class _SurveyForm(HTMLParser):
+    """Collects the main survey form: action, hidden fields, field names, submit."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.action: str | None = None
+        self.hidden: list[tuple[str, str]] = []
+        self.fields: set[str] = set()
+        self.text_fields: set[str] = set()  # sent as "" when empty, like a browser
+        self.submit: tuple[str, str] | None = None
+        self._in = False
+        self._depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "form":
+            if "main_formr_survey" in (a.get("class") or "") and self.action is None:
+                self._in, self._depth, self.action = True, 1, a.get("action")
+            elif self._in:
+                self._depth += 1
+            return
+        if not self._in:
+            return
+        name = a.get("name")
+        if not name:
+            return
+        typ = (a.get("type") or "").lower()
+        if tag == "input" and typ == "hidden":
+            if not name.startswith("_item_views"):
+                self.hidden.append((name, a.get("value") or ""))
+        elif typ == "submit" or tag == "button" and typ in ("", "submit"):
+            self.submit = self.submit or (name, a.get("value") or "")
+        else:
+            self.fields.add(name.removesuffix("[]"))
+            if tag in ("textarea", "select") or typ not in ("radio", "checkbox"):
+                if not name.endswith("[]"):
+                    self.text_fields.add(name)
+
+    def handle_endtag(self, tag):
+        if tag == "form" and self._in:
+            self._depth -= 1
+            if self._depth == 0:
+                self._in = False
+
+
+def _page_text(html: str) -> str:
+    html = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html)
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html))).strip()
+
+
+def _errors(html: str) -> str:
+    alerts = re.findall(r'(?is)<div[^>]*class="[^"]*alert-danger[^"]*"[^>]*>(.*?)</div>', html)
+    return " | ".join(_page_text(a) for a in alerts if _page_text(a))
+
+
+AGENTMAIL_API = "https://api.agentmail.to/v0"
+
+
+async def _wait_for_email(spec: dict, since: dt.datetime) -> tuple[bool, str]:
+    key = os.getenv("AGENTMAIL_API_KEY")
+    if not key:
+        return False, "expect_email needs AGENTMAIL_API_KEY (an AgentMail inbox key) in .env"
+    local, _, domain = spec["to"].partition("@")
+    inbox = f"{local.split('+')[0]}@{domain}"  # name+tag@… is delivered to name@…
+    # Filter by recipient and time on the server; subject on our side (AgentMail's subject
+    # filter goes through a search index that lags behind new mail).
+    params: dict[str, Any] = {"after": since.strftime("%Y-%m-%dT%H:%M:%SZ"),  # no microseconds
+                              "limit": 50, "to": spec["to"]}
+    want = f"subject {spec.get('subject')!r}" + (f" containing {spec['body']!r}" if spec.get("body") else "")
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + float(spec.get("within", 180))
+    headers = {"Authorization": f"Bearer {key}"}
+    async with httpx.AsyncClient(base_url=f"{AGENTMAIL_API}/inboxes/{inbox}", headers=headers,
+                                 timeout=30) as am:
+        while True:
+            r = await am.get("/messages", params=params)
+            r.raise_for_status()
+            for m in r.json().get("messages", []):
+                if spec.get("subject", "").lower() not in (m.get("subject") or "").lower():
+                    continue
+                if not spec.get("body"):
+                    return True, f"'{m.get('subject')}' arrived"
+                full = (await am.get(f"/messages/{m['message_id']}")).json()
+                text = f"{full.get('text') or ''} {full.get('html') or ''}"  # raw HTML: links count
+                if spec["body"].lower() in text.lower():
+                    return True, f"'{m.get('subject')}' arrived with {spec['body']!r}"
+            if loop.time() > deadline:
+                return False, f"no email to {spec['to']} with {want} within {spec.get('within', 180)} s"
+            await asyncio.sleep(10)
+
+
+async def _with_iframes(http: httpx.AsyncClient, r: httpx.Response) -> str:
+    """Page HTML plus the HTML of same-server iframes (formr may render knitted
+    Page/Endpage content in an iframe), so text checks see what a participant sees."""
+    html = r.text
+    for src in re.findall(r'<iframe[^>]*\ssrc="([^"]+)"', html)[:3]:
+        target = r.url.join(unescape(src))
+        if target.host == r.url.host:
+            html += "\n" + (await http.get(target)).text
+    return html
+
+
+async def _state(client: FormrClient, run: str, code: str, with_id: bool = False) -> dict:
+    s = await client.get_session(run, code)
+    unit = s.get("current_unit") or {}
+    st = {"position": s.get("position"), "unit_type": unit.get("type"),
+          "unit": unit.get("description"), "ended": bool(s.get("ended"))}
+    if with_id:  # the unit session: a new one means formr moved on, even to the same survey
+        st["unit_session"] = unit.get("session_id")
+    return st
+
+
+async def run_scenario(client: FormrClient, run: str, scenario: dict,
+                       http: httpx.AsyncClient | None = None) -> dict:
+    code = await client.create_test_session(run)
+    url = await participant_url(client, run)
+    own = http is None
+    http = http or httpx.AsyncClient(follow_redirects=True, timeout=60)
+    log: list[str] = []
+    ok = True
+    page = ""
+    started = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=5)
+    try:
+        async def visit() -> str:
+            r = await http.get(url, params={"code": code})
+            return await _with_iframes(http, r)
+
+        page = await visit()
+        for i, step in enumerate(scenario.get("steps", []), 1):
+            (kind, arg), = step.items()
+            if kind == "visit":
+                page = await visit()
+                log.append(f"{i}. visit → {await _state(client, run, code)}")
+            elif kind == "move_to":
+                await client.session_action(run, code, "move_to_position", position=int(arg))
+                page = await visit()
+                log.append(f"{i}. move_to {arg} → {await _state(client, run, code)}")
+            elif kind == "wait":
+                await asyncio.sleep(min(float(arg), 300))
+                log.append(f"{i}. waited {min(float(arg), 300):.0f} s")
+            elif kind == "skip_wait":
+                st = await _state(client, run, code)
+                n = 0
+                while st["unit_type"] in ("Pause", "Wait") and n < 10:
+                    await client.session_action(run, code, "advance")
+                    page = await visit()
+                    st = await _state(client, run, code)
+                    n += 1
+                log.append(f"{i}. skip_wait ({n} skipped) → {st}")
+            elif kind in ("execute", "advance"):
+                await client.session_action(run, code, kind)
+                page = await visit()
+                log.append(f"{i}. {kind} → {await _state(client, run, code)}")
+            elif kind == "answer":
+                form = _SurveyForm()
+                form.feed(page)
+                if not form.action:
+                    st = await _state(client, run, code)
+                    log.append(f"{i}. answer FAILED: no survey form on the page (session at {st})")
+                    ok = False
+                    break
+                # Pages with none of the answered items (instructions, hidden calculations
+                # that a browser would auto-submit) are submitted as they are, like a
+                # participant clicking "next"; at most 5 such pages.
+                passed = 0
+                while form.action and arg and not (set(arg) & form.fields) and passed < 5:
+                    pdata: dict[str, Any] = dict(form.hidden)
+                    pdata.update({f: "" for f in form.text_fields})
+                    if form.submit:
+                        pdata[form.submit[0]] = form.submit[1]
+                    page = (await http.post(form.action, data=pdata)).text
+                    passed += 1
+                    nxt = _SurveyForm()
+                    nxt.feed(page)
+                    if nxt.action and nxt.fields == form.fields and nxt.hidden == form.hidden:
+                        break  # not accepted; reported below as a missing item
+                    form = nxt
+                if passed:
+                    log.append(f"{i}. passed {passed} page(s) without the answered items")
+                if not form.action:
+                    st = await _state(client, run, code)
+                    log.append(f"{i}. answer FAILED: no survey form with {sorted(arg)} (session at {st})")
+                    ok = False
+                    break
+                unknown = sorted(set(arg) - form.fields)
+                data: dict[str, Any] = dict(form.hidden)
+                # A browser sends every text-like field, empty or not; formr does not
+                # accept a page with a field missing from the POST.
+                data.update({f: "" for f in form.text_fields})
+                for k, v in arg.items():
+                    if isinstance(v, list):
+                        data[f"{k}[]"] = [str(x) for x in v]
+                    else:
+                        data[k] = "" if v is None else str(v)
+                if form.submit:
+                    data[form.submit[0]] = form.submit[1]
+                before = (await _state(client, run, code, True))["unit_session"]
+                r = await http.post(form.action, data=data)
+                page = await _with_iframes(http, r)
+                err = _errors(page)
+                st = await _state(client, run, code)
+                note = f" (not on this page: {unknown})" if unknown else ""
+                if err:
+                    ok = False
+                    log.append(f"{i}. answer {arg} → formr reported: {err}{note}")
+                    break
+                after = _SurveyForm()
+                after.feed(page)
+                if (after.action and after.fields == form.fields and after.hidden == form.hidden
+                        and (await _state(client, run, code, True))["unit_session"] == before):
+                    ok = False
+                    log.append(f"{i}. answer {arg} → formr showed the same page again (not "
+                               f"accepted; a required item missing?){note}")
+                    break
+                log.append(f"{i}. answer {arg} → {st}{note}")
+            elif kind == "expect":
+                st = await _state(client, run, code)
+                want = dict(arg)
+                if want.get("unit_type") == "Endpage":  # formr reports Endpage as Page
+                    want["unit_type"] = "Page"
+                bad = [f"{k}: expected {v!r}, got {st.get(k)!r}"
+                       for k, v in want.items() if k != "text" and st.get(k) != v]
+                if "text" in arg:
+                    page = await visit()
+                    if arg["text"].lower() not in _page_text(page).lower():
+                        bad.append(f"text {arg['text']!r} not on page "
+                                   f"(page starts: {_page_text(page)[:120]!r})")
+                if bad:
+                    ok = False
+                    log.append(f"{i}. expect FAILED: " + "; ".join(bad))
+                    break
+                log.append(f"{i}. expect {arg} ✓")
+            elif kind == "expect_email":
+                good, msg = await _wait_for_email(arg, started)
+                log.append(f"{i}. expect_email {'✓ ' if good else 'FAILED: '}{msg}")
+                if not good:
+                    ok = False
+                    break
+            else:
+                ok = False
+                log.append(f"{i}. unknown step '{kind}'")
+                break
+    finally:
+        if own:
+            await http.aclose()
+    return {"passed": ok, "session": code, "log": log}
+
+
+def load_scenarios(run: str, name: str | None = None) -> dict[str, dict]:
+    folder = run_dir(run) / "scenarios"
+    if not folder.is_dir():
+        raise FileNotFoundError(
+            f"No scenarios for run '{run}'. Write them to {folder}/<name>.json "
+            f"(format: see the formr skill, references/testing.md).")
+    files = ([folder / f"{name}.json"] if name else
+             sorted(f for f in folder.glob("*.json") if not f.name.startswith(".")))
+    out = {}
+    for f in files:
+        if not f.exists():
+            raise FileNotFoundError(f"Scenario not found: {f}")
+        out[f.stem] = json.loads(f.read_text(encoding="utf-8"))
+    return out
+
+
+async def run_scenarios(client: FormrClient, run: str, name: str | None = None) -> str:
+    scenarios = load_scenarios(run, name)
+    results = {}
+    for sname, sc in scenarios.items():
+        try:
+            results[sname] = await run_scenario(client, run, sc)
+        except Exception as e:  # report and continue with the next scenario
+            results[sname] = {"passed": False, "session": None, "log": [f"error: {e}"]}
+    (run_dir(run) / "scenarios" / ".last-run.json").write_text(
+        json.dumps(results, indent=2), encoding="utf-8")
+    passed = sum(r["passed"] for r in results.values())
+    lines = [f"Run '{run}': {passed}/{len(results)} scenario(s) passed."]
+    for sname, r in results.items():
+        lines.append(f"{'✅' if r['passed'] else '❌'} {sname}"
+                     + ("" if r["passed"] else f" (test session {r['session']})"))
+        if not r["passed"]:
+            lines += [f"    {entry}" for entry in r["log"]]
+    return "\n".join(lines)

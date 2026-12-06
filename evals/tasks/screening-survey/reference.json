@@ -1,0 +1,11 @@
+{"name": "eval-screening", "settings": {}, "units": [
+ {"type": "Survey", "position": 10, "description": "screening", "survey_data": {"name": "evscreen", "settings": {}, "items": [
+   {"type": "number", "name": "age", "label": "How old are you?", "type_options": "0,120,1"},
+   {"type": "mc", "name": "consent", "label": "Do you consent to take part?", "choices": {"1": "Yes", "0": "No"}},
+   {"type": "submit", "name": "next1", "label": "Next"}]}},
+ {"type": "SkipForward", "position": 20, "condition": "isTRUE(evscreen$age >= 18 & evscreen$consent == 1)", "if_true": 40, "automatically_jump": 1, "automatically_go_on": 1},
+ {"type": "Endpage", "position": 30, "body": "Sorry, you are not eligible for this study."},
+ {"type": "Survey", "position": 40, "description": "mood", "survey_data": {"name": "evmood", "settings": {}, "items": [
+   {"type": "mc", "name": "mood", "label": "How is your mood?", "choices": {"1": "1", "2": "2", "3": "3", "4": "4", "5": "5"}},
+   {"type": "submit", "name": "next2", "label": "Next"}]}},
+ {"type": "Endpage", "position": 50, "body": "Thank you for taking part!"}]}

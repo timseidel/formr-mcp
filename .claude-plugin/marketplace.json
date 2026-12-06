@@ -1,0 +1,11 @@
+{
+  "name": "formr-mcp",
+  "owner": { "name": "Tim Seidel" },
+  "plugins": [
+    {
+      "name": "formr",
+      "source": "./",
+      "description": "Build, test and run formr studies with an agent (skill + MCP server)."
+    }
+  ]
+}

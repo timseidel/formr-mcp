@@ -1,0 +1,14 @@
+{"name": "eval-esm-email", "settings": {}, "units": [
+ {"type": "Survey", "position": 10, "description": "intake", "survey_data": {"name": "esmintake", "settings": {}, "items": [
+   {"type": "text", "name": "nickname", "label": "What should we call you?"},
+   {"type": "email", "name": "email", "label": "Your email address for the daily invitations"},
+   {"type": "submit", "name": "go", "label": "Start"}]}},
+ {"type": "Pause", "position": 20, "description": "until 9:00", "wait_until_time": "09:00:00", "body": "Your next diary opens at 9:00. We'll send you an email."},
+ {"type": "Email", "position": 30, "description": "daily invitation", "account_id": 1, "recipient_field": "esmintake$email",
+  "subject": "Diary day `r nrow(esmdiary) + 1` of 3",
+  "body": "Hi `r tail(esmintake$nickname, 1)`,\n\nyour diary for today is open: {{login_link}}", "cron_only": 0},
+ {"type": "Survey", "position": 40, "description": "diary", "survey_data": {"name": "esmdiary", "settings": {}, "items": [
+   {"type": "mc", "name": "mood", "label": "How is your mood today?", "choices": {"1": "1", "2": "2", "3": "3", "4": "4", "5": "5"}},
+   {"type": "submit", "name": "save", "label": "Save"}]}},
+ {"type": "SkipBackward", "position": 50, "description": "next day", "condition": "nrow(esmdiary) < 3", "if_true": 20, "automatically_jump": 1, "automatically_go_on": 1},
+ {"type": "Endpage", "position": 60, "body": "Your average mood was `r sprintf('%.1f', mean(as.numeric(esmdiary$mood), na.rm = TRUE))`."}]}
