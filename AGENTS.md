@@ -13,6 +13,7 @@ formr_mcp/data.py        pull_results / run_sessions (participant data → files
 formr_mcp/scenarios.py   scenario tests on the real engine (test sessions)
 formr_mcp/analysis.py    static checks; validation.py: upload validator; editing.py: renumbering
 skills/formr/            the skill: SKILL.md + references/ + references/patterns/
+scripts/sync_patterns.py copies references/patterns/ from the website repo (their source)
 SETUP.md                 the page the one-line install points to (written for agents)
 .claude-plugin/, .mcp.json   Claude Code plugin packaging (server from PyPI: `uvx formr-mcp`)
 evals/                   study-building tasks to measure the toolkit
@@ -21,7 +22,8 @@ evals/                   study-building tasks to measure the toolkit
 ## Running and testing
 
 The skill ships inside the wheel (`skills/formr` → `formr_mcp/skill`, see pyproject), so
-`formr-mcp init` can install it from any installation. Release: bump the version in
+`formr-mcp init` can install it from any installation. Release: sync the recipes from the
+website repo (`python scripts/sync_patterns.py`, see below), bump the version in
 `pyproject.toml`, `uv build`, check the sdist has no local files, `uv publish`.
 
 ```bash

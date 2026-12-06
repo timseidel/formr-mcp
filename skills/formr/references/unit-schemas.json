@@ -159,7 +159,7 @@
       "renotify",
       "silent"
     ],
-    "description": "Sends a push notification."
+    "description": "Sends a push notification to the participant's installed run (PWA) and moves on. Needs the run manifest generated in the admin UI and a push_notification item answered earlier. Always set vibrate, require_interaction, renotify and silent: omitted require_interaction/renotify become false. See patterns/pwa-esm.md."
   },
   "Privacy": {
     "required": [

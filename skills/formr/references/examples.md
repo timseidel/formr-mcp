@@ -68,6 +68,10 @@ A daily diary study with reminder emails and a loop.
 
 ## 2. Experience Sampling (ESM)
 
+> These ESM examples send prompts by email. In a real ESM study, prompts go to the phone
+> as push notifications from the installed run (PWA): add a `PushMessage` before each
+> beep's Wait and keep the Email as the reminder. See `patterns/pwa-esm.md`.
+
 Random-interval reminders throughout the day.
 
 ```json
@@ -122,6 +126,10 @@ Random-interval reminders throughout the day.
 ---
 
 ## 3. ESM with Wait Units and Reminder (Production Pattern)
+
+> These ESM examples send prompts by email. In a real ESM study, prompts go to the phone
+> as push notifications from the installed run (PWA): add a `PushMessage` before each
+> beep's Wait and keep the Email as the reminder. See `patterns/pwa-esm.md`.
 
 This is the production-tested pattern for experience sampling studies.
 It uses Wait units for click-through windows, Email for cron-sent reminders,

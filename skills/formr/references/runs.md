@@ -74,7 +74,13 @@ Wait (body: survey_position, wait_minutes: 90)
 
 #### ESM beep pattern
 
-The standard ESM pattern uses SkipForward + Wait + Email + Survey for each beep:
+ESM prompts go to the phone as push notifications: the run is installed as a web app
+(PWA) during onboarding and each beep is a `PushMessage` before the Wait, with the
+Email as the reminder for a missed push. Full design, onboarding items and the one
+manual admin step: `patterns/pwa-esm.md`. Do not tell users formr has no app or no
+notifications.
+
+The beep itself uses SkipForward + (PushMessage) + Wait + Email + Survey:
 
 ```
 position 10: SkipForward (if hour >= 12 → jump to beep 2)
@@ -364,8 +370,11 @@ Then fill in actual values via the formr admin interface.
 The production-tested ESM pattern uses these units for each daily beep:
 
 ```
-SkipForward (time gate) → Wait (click window) → Email (reminder) → Survey
+SkipForward (time gate) → PushMessage (beep) → Wait (click window) → Email (reminder) → Survey
 ```
+
+The examples below show the email-only variant (no PushMessage); with the PWA, put a
+`PushMessage` right before each Wait (`patterns/pwa-esm.md`).
 
 #### Complete beep structure
 
@@ -433,6 +442,25 @@ SkipForward (time gate) → Wait (click window) → Email (reminder) → Survey
     "description": "Continue if <10.5 days and <50 completions"
 }
 ```
+
+### PushMessage Unit
+
+Sends a push notification to the participant's installed run (PWA). Needs the run's
+manifest generated once in the admin UI and a `push_notification` item answered earlier;
+see `patterns/pwa-esm.md`.
+
+| Field | Description |
+|-------|-------------|
+| `topic` | Notification title (optional, inline R allowed) |
+| `message` | Notification text (inline R allowed) |
+| `priority` | `normal`, `high`, `urgent` |
+| `time_to_live` | Seconds the push service keeps trying to deliver (default 86400); set it to the answer window |
+| `badge_count` | App badge number |
+| `vibrate`, `require_interaction`, `renotify`, `silent` | Booleans. Write all four: `require_interaction` and `renotify` become false when left out |
+
+It never waits: it sends, records the result (`sent`, `no_subscription`, `error`, …) and
+moves on. Tapping the notification opens the run with the participant's code, so a Wait
+after it with `body` → survey takes them straight to the questions.
 
 ### Personalized Links Between Runs
 

@@ -29,7 +29,9 @@ Suggest `git init` if the project is not a repo: the study is code, and diffs of
 1. **Understand the study.** If the user is starting fresh, ask briefly: design (one-off
    survey, longitudinal waves, diary/ESM, experiment), schedule and reminders, who gets
    screened out, what gets randomised. Restate the design as a list of units before
-   building. For an existing run, `get_run_structure_to_file` then `summarize_run`.
+   building. For ESM/diary prompts, formr runs install as a phone app (PWA) with push
+   notifications; that is the default channel, email the reminder
+   (`patterns/pwa-esm.md`). For an existing run, `get_run_structure_to_file` then `summarize_run`.
 2. **Build.** Edit `formr/<run>/run.json`. Look for a matching pattern first (table
    below). To insert, give a unit an in-between position (25 between 20 and 30), then
    call `renormalize_positions`; it keeps every `if_true` and Wait `body` pointing at the
@@ -101,17 +103,23 @@ Read the one you need, not all of them.
 ## Patterns
 
 Proven approaches mined from real complex runs. They explain structure, R idioms and
-gotchas; adapt them, don't paste them.
+gotchas; adapt them, don't paste them. The source is the published recipe collection,
+https://timseidel.github.io/website/formr/ (index: `formr/patterns.json`): if online, check
+it for recipes newer than this copy. Edit recipes there, not here
+(`scripts/sync_patterns.py` copies them in).
 
+<!-- patterns:start -->
 | Pattern (`references/patterns/…`) | Solves |
 |---------|--------|
-| `loading-screen.md` | Hide a slow calculation behind a "please wait" page |
+| `adaptive-loop.md` | Repeat items until an estimate converges |
 | `balanced-assignment.md` | Assign each participant to the smaller (completion-weighted) condition |
 | `covariate-balancing.md` | Balance conditions on continuous covariates (`balancr`) |
-| `waiting-room.md` | Hold participants until a batch is released |
-| `live-aggregate-feedback.md` | Show live results from all respondents |
-| `adaptive-loop.md` | Repeat items until an estimate converges |
-| `personalized-email.md` | Emails with inline R and a login link |
+| `dry-r-functions.md` | Put repeated R into the run's `custom_r` |
 | `external-api-dispatch.md` | Call an outside API (e.g. SMS) from an External unit with run secrets |
 | `json-state-store.md` | Shared state across participants as JSON (append-only; races, not lost writes) |
-| `dry-r-functions.md` | Put repeated R into the run's `custom_r` |
+| `live-aggregate-feedback.md` | Show live results from all respondents |
+| `loading-screen.md` | Hide a slow calculation behind a "please wait" page |
+| `personalized-email.md` | Emails with inline R and a login link |
+| `pwa-esm.md` | ESM on the phone: run installed as a web app, push-notification beeps, email reminders, onboarding |
+| `waiting-room.md` | Hold participants until a batch is released |
+<!-- patterns:end -->

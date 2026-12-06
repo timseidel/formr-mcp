@@ -30,7 +30,7 @@ ifelse(dog > cat, "dog", "cat")  # store as item_max; notes use showif current(i
 
 **knitr chunk inside a note label**
 
-```r
+````markdown
 <!-- A knitr chunk placed directly in a NOTE label renders inline (kable/ggplot both work). -->
 ```{r warning=FALSE, message=FALSE, error=TRUE, echo=FALSE}
 library(dplyr); library(ggplot2)
@@ -40,7 +40,7 @@ df <- formr_api_fetch_results(run_name = .formr$run_name, item_names = "item", j
 knitr::kable(df)                       # a live table, or:
 ggplot(df, aes(as.factor(Answer), Count)) + geom_col(fill = "steelblue") + theme_minimal()
 ```
-```
+````
 
 ## Gotchas
 
