@@ -5,8 +5,18 @@ import subprocess
 from typing import Any
 
 from formr_mcp.utils import load_structure
+from formr_mcp.validation import undefined_choice_lists
 
 _R_AVAILABLE: bool | None = None
+
+
+def _text(value: Any) -> str:
+    """A field that holds R code or text; exports may store constants as numbers (value: 1)."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return ""
 
 
 def _r_available() -> bool:
@@ -42,8 +52,8 @@ def _extract_r_expressions(structure: dict) -> list[dict]:
         desc = unit.get("description", "")
 
         if utype in ("Branch", "SkipForward", "SkipBackward"):
-            condition = unit.get("condition", "")
-            if condition and condition.strip():
+            condition = _text(unit.get("condition"))
+            if condition.strip():
                 sources.append({
                     "expr": condition,
                     "location": f"Branch/Skip condition at position {pos}",
@@ -51,8 +61,8 @@ def _extract_r_expressions(structure: dict) -> list[dict]:
                 })
 
         if utype in ("Pause", "Wait"):
-            relative_to = unit.get("relative_to", "")
-            if relative_to and relative_to.strip():
+            relative_to = _text(unit.get("relative_to"))
+            if relative_to.strip():
                 sources.append({
                     "expr": relative_to,
                     "location": f"Pause/Wait relative_to at position {pos}",
@@ -60,8 +70,8 @@ def _extract_r_expressions(structure: dict) -> list[dict]:
                 })
 
         if utype == "External":
-            address = unit.get("address", "")
-            if address and address.strip() and not address.startswith("http"):
+            address = _text(unit.get("address"))
+            if address.strip() and not address.startswith("http"):
                 sources.append({
                     "expr": address,
                     "location": f"External address at position {pos}",
@@ -133,8 +143,8 @@ def _extract_r_expressions(structure: dict) -> list[dict]:
                 iname = item.get("name", "(unnamed)")
                 itype = item.get("type", "")
 
-                showif = item.get("showif", "")
-                if showif and showif.strip():
+                showif = _text(item.get("showif"))
+                if showif.strip():
                     js_prefix = "//js_only"
                     expr = showif
                     stype = "showif"
@@ -147,8 +157,8 @@ def _extract_r_expressions(structure: dict) -> list[dict]:
                         "type": stype,
                     })
 
-                value = item.get("value", "")
-                if value and value.strip() and value.strip() != "sticky":
+                value = _text(item.get("value"))
+                if value.strip() and value.strip() != "sticky":
                     sources.append({
                         "expr": value,
                         "location": f"Item '{iname}' value in survey '{sname}' (position {pos})",
@@ -420,7 +430,6 @@ def _check_item_consistency(structure: dict) -> list[dict]:
             continue
 
         item_names = set()
-        choice_lists: dict[str, dict] = {}
 
         for item in items:
             if not isinstance(item, dict):
@@ -430,14 +439,10 @@ def _check_item_consistency(structure: dict) -> list[dict]:
             if iname:
                 item_names.add(iname)
 
-            choices = item.get("choices")
-            cl = item.get("choice_list")
-            if cl and isinstance(cl, str):
-                choice_lists[cl] = item
 
             if itype == "calculate":
-                value = item.get("value", "")
-                if not value or not value.strip():
+                value = _text(item.get("value"))
+                if not value.strip():
                     findings.append({
                         "severity": "warning",
                         "message": f"Calculate item '{iname}' in survey '{sname}' has empty value — "
@@ -445,18 +450,14 @@ def _check_item_consistency(structure: dict) -> list[dict]:
                         "location": f"Survey '{sname}' at position {pos}, item '{iname}'",
                     })
 
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            cl = item.get("choice_list")
-            if cl and isinstance(cl, str) and cl != item.get("name"):
-                if cl not in item_names:
-                    findings.append({
-                        "severity": "error",
-                        "message": f"Item '{item.get('name')}' references choice_list '{cl}' "
-                                    f"but no item named '{cl}' exists in survey '{sname}'",
-                        "location": f"Survey '{sname}' at position {pos}",
-                    })
+        for cl, users in undefined_choice_lists(items).items():
+            findings.append({
+                "severity": "error",
+                "message": f"Choice list '{cl}' (used by {', '.join(users)}) is not defined in survey "
+                            f"'{sname}': no item there has 'choice_list': '{cl}' with 'choices'. "
+                            f"formr rejects the whole survey",
+                "location": f"Survey '{sname}' at position {pos}",
+            })
 
         settings = sd.get("settings")
         if isinstance(settings, dict):
@@ -495,7 +496,7 @@ def _check_common_mistakes(structure: dict) -> list[dict]:
         utype = unit.get("type", "")
 
         if utype in ("Branch", "SkipForward", "SkipBackward"):
-            condition = unit.get("condition", "")
+            condition = _text(unit.get("condition"))
             # Skip multi-statement R conditions that use real assignment or define functions:
             # their `=` signs are named arguments (e.g. tryCatch(error = function(e) ...)),
             # not `=`-instead-of-`==` typos. This heuristic only targets simple conditions.
@@ -616,6 +617,17 @@ def _num(value: Any) -> float:
         return 0.0
 
 
+# Item types that need no participant input (formr: Item::$no_user_input_required). A survey
+# made only of these (and submit buttons) completes itself in whatever request reaches it, so it
+# never waits for the participant. `get` is left out: formr may render it.
+_NO_INPUT_ITEMS = {"calculate", "server", "referrer", "ip", "random"}
+
+
+def _self_completing(survey_data: dict) -> bool:
+    types = [i.get("type") for i in survey_data.get("items") or [] if isinstance(i, dict)]
+    return any(t in _NO_INPUT_ITEMS for t in types) and all(t in _NO_INPUT_ITEMS | {"submit"} for t in types)
+
+
 def _check_run_semantics(structure: dict) -> list[dict]:
     findings: list[dict] = []
     units = [u for u in structure.get("units", []) if isinstance(u, dict) and isinstance(u.get("position"), int)]
@@ -686,7 +698,7 @@ def _check_run_semantics(structure: dict) -> list[dict]:
         loc = f"{t} at position {p}"
 
         if t in _SKIPS:
-            cond = (u.get("condition") or "").strip()
+            cond = _text(u.get("condition")).strip()
             # D8: a numeric condition is a computed jump target.
             if _NUMBER_RE.match(cond) and round(float(cond)) >= 2:
                 warn("R-SKIP-5", f"{t} at position {p}: the condition is the number {cond}, which formr "
@@ -719,7 +731,7 @@ def _check_run_semantics(structure: dict) -> list[dict]:
                     for b in body:
                         sd = b.get("survey_data") if b.get("type") == "Survey" else None
                         st = sd.get("settings") if isinstance(sd, dict) else None
-                        if not isinstance(st, dict):
+                        if not isinstance(st, dict) or _self_completing(sd):
                             continue
                         x, y, z = (_num(st.get(k)) for k in
                                    ("expire_invitation_after", "expire_invitation_grace", "expire_after"))
@@ -748,7 +760,7 @@ def _check_run_semantics(structure: dict) -> list[dict]:
 
         if t in ("Pause", "Wait"):
             # D14: minutes win over a time of day.
-            if _num(u.get("wait_minutes")) and (u.get("wait_until_time") or "").strip() not in ("", "00:00", "00:00:00"):
+            if _num(u.get("wait_minutes")) and _text(u.get("wait_until_time")).strip() not in ("", "00:00", "00:00:00"):
                 warn("R-PAUSE-1", f"{t} at position {p} sets both wait_minutes and wait_until_time: the time of "
                      f"day is ignored and the {t} ends {u.get('wait_minutes')} min after arrival", loc)
 

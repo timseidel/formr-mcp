@@ -92,7 +92,12 @@ Participant data may be pulled during development and pretests, with care:
   empty, the unit logs `no_recipient` and never ends (verified on formr v1.15). Make the
   address required, or skip the Email with a `SkipForward` when it's empty.
 - **`type_options` is a string**: `"0,120,1"` for number, `"1"` for a 1 ms auto-submit.
-- **Choices need `choice_list`** (the upload tool adds it for inline `choices`).
+- **Choices need `choice_list`** (the upload tool adds it for inline `choices`). A shared
+  list must be defined in the same survey: one item carries the `choices` (its name or its
+  `choice_list` names the list). An undefined list makes formr reject the whole survey.
+- **Item names**: a letter, then letters, digits, `_`; 2-64 characters. Not `session_id`,
+  `study_id`, `iteration`, `created`, `modified`, `ended`, `expired` in any case (results
+  table columns; `id` is fine).
 - **`formr_api_authenticate()` with no arguments** works in every R context of a run (a
   run-scoped token is injected). Never `formr_connect()` / `formr_raw_results()`.
 

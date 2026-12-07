@@ -9,11 +9,13 @@ KNOWN_TYPES = {
 
 BRANCH_TYPES = {"Branch", "SkipForward", "SkipBackward"}
 
-# Item names, as formr checks them (Item::validate, SpreadsheetReader). An item formr
-# rejects is not just skipped: the survey gets no items and no results table, while the
-# upload still reports success. So reject such names here.
+# Item names (Item::validate, SpreadsheetReader), as tested on the engine: an invalid name
+# fails the whole import, and a name that clashes with a results-table column (MySQL compares
+# column names case-insensitively) or is longer than 64 characters (MySQL's identifier limit)
+# leaves the survey without a results table while the upload reports success. `id` is not a
+# column of the results table, so formr accepts it in any case.
 ITEM_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{1,63}$")
-RESERVED_ITEM_NAMES = {"session_id", "created", "modified", "ended", "id", "study_id", "iteration"}
+RESERVED_ITEM_NAMES = {"session_id", "study_id", "iteration", "created", "modified", "ended", "expired"}
 
 # Items that MUST define choices (mirrors PHP $hasChoices = true, no auto-generation)
 CHOICES_REQUIRED = {
@@ -132,6 +134,23 @@ def get_unit_type_schemas() -> dict:
     return dict(UNIT_SCHEMAS)
 
 
+def undefined_choice_lists(items: list) -> dict[str, list[str]]:
+    """Choice lists that items name but no item of the survey defines (an item defines the
+    list named by its choice_list, or by its own name without one, when it carries choices:
+    the upload sets choice_list to the name then). formr rejects the whole survey:
+    "Choice list X does not exist", and the upload still reports success."""
+    defined = {i.get("choice_list") or i.get("name") for i in items
+               if isinstance(i, dict) and i.get("choices")}
+    missing: dict[str, list[str]] = {}
+    for i in items:
+        if not isinstance(i, dict):
+            continue
+        cl = i.get("choice_list")
+        if isinstance(cl, str) and cl and not i.get("choices") and cl not in defined:
+            missing.setdefault(cl, []).append(str(i.get("name") or "?"))
+    return missing
+
+
 def validate_survey_data(survey_data: object, unit_label: str) -> list[str]:
     errors = []
 
@@ -224,6 +243,13 @@ def validate_survey_data(survey_data: object, unit_label: str) -> list[str]:
             errors.append(
                 f"{unit_label}: item '{item_name or j}': 'type_options' must be a string, object, or null"
             )
+
+    for cl, users in undefined_choice_lists(items).items():
+        errors.append(
+            f"{unit_label}: choice_list '{cl}' (used by {', '.join(users)}) is not defined: give "
+            f"one item of this survey 'choice_list': '{cl}' and its 'choices', or inline 'choices' "
+            f"on each item. formr rejects the whole survey otherwise"
+        )
 
     settings = survey_data.get("settings")
     if settings is not None and not isinstance(settings, dict):

@@ -468,3 +468,32 @@ class TestMaterialDesignCheck:
         findings = _check_common_mistakes(structure)
         md_errors = [f for f in findings if "use_material_design" in f["message"]]
         assert len(md_errors) == 0
+
+class TestExportedNumericFields:
+    def test_numeric_value_and_condition_do_not_crash(self):
+        # formr exports may store constants as numbers
+        items = [{"type": "calculate", "name": "c", "value": 1},
+                 {"type": "number", "name": "n", "value": 0, "showif": 1}]
+        structure = _make_structure([
+            _make_survey("s", 10, items),
+            {"type": "SkipForward", "position": 20, "condition": 1, "if_true": 30},
+            {"type": "Pause", "position": 25, "relative_to": 5, "wait_until_time": 0},
+            {"type": "Endpage", "position": 30, "body": "end"},
+        ])
+        for check in (_check_variable_references, _check_common_mistakes, _check_item_consistency):
+            check(structure)
+        assert any(e["expr"] == "1" for e in _extract_r_expressions(structure))
+
+
+class TestSharedChoiceLists:
+    def test_list_defined_by_choice_list_name(self):
+        items = [{"type": "mc", "name": "q1", "choice_list": "agree", "choices": {"1": "no", "2": "yes"}},
+                 {"type": "mc", "name": "q2", "choice_list": "agree"}]
+        findings = _check_item_consistency(_make_structure([_make_survey("s", 10, items)]))
+        assert not [f for f in findings if "agree" in f["message"]]
+
+    def test_undefined_list_reported(self):
+        items = [{"type": "mc", "name": "q1", "choice_list": "agree"},
+                 {"type": "mc", "name": "q2", "choice_list": "agree"}]
+        findings = _check_item_consistency(_make_structure([_make_survey("s", 10, items)]))
+        assert [f for f in findings if "'agree' (used by q1, q2)" in f["message"]]

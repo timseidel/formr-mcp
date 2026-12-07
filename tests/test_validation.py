@@ -98,7 +98,7 @@ def test_valid_item_names_accepted(name):
     assert validate_survey_data(_survey(name), "Unit 10") == []
 
 
-@pytest.mark.parametrize("name", ["created", "ended", "iteration", "session_id", "Ended"])
+@pytest.mark.parametrize("name", ["created", "ended", "iteration", "session_id", "Ended", "Created", "expired"])
 def test_reserved_item_names_rejected(name):
     errors = validate_survey_data(_survey(name), "Unit 10")
     assert any("reserved" in e for e in errors), errors
@@ -130,3 +130,25 @@ def test_missing_after_upload_lost_items_and_missing_survey():
     got = _run(_survey("age"))
     assert missing_after_upload(sent, got) == ["survey 's' lost items: mood",
                                                "survey 't' is missing from the run"]
+
+
+@pytest.mark.parametrize("name", ["id", "ID", "Id"])
+def test_id_is_not_reserved(name):
+    # engine-tested: the results table has no id column, so formr accepts it
+    assert validate_survey_data(_survey(name), "Unit 10") == []
+
+
+def test_undefined_choice_list_rejected():
+    sd = {"name": "s", "items": [{"type": "rating_button", "name": "a1", "choice_list": "agree"},
+                                 {"type": "rating_button", "name": "a2", "choice_list": "agree"}]}
+    errors = validate_survey_data(sd, "Unit 10")
+    assert any("choice_list 'agree' (used by a1, a2) is not defined" in e for e in errors), errors
+
+
+def test_shared_choice_list_accepted():
+    sd = {"name": "s", "items": [
+        {"type": "mc", "name": "a1", "choice_list": "agree", "choices": {"1": "no", "2": "yes"}},
+        {"type": "mc", "name": "a2", "choice_list": "agree"},
+        {"type": "mc", "name": "likert", "choices": {"1": "lo", "5": "hi"}},
+        {"type": "mc", "name": "a3", "choice_list": "likert"}]}
+    assert validate_survey_data(sd, "Unit 10") == []

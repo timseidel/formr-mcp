@@ -131,3 +131,15 @@ def test_cron_disabled_with_pauses():
     assert "R-QUEUE-1" in rules(units, {"cron_active": 0})
     assert "R-QUEUE-1" not in rules(units, {"cron_active": 1})
     assert "R-QUEUE-1" not in rules(units, {})   # unknown: say nothing
+
+
+def test_self_completing_survey_in_timed_loop_not_flagged():
+    # engine-tested: a survey of calculate + submit items completes in whatever request reaches
+    # it, so it never waits for an invitation
+    state = {"type": "Survey", "position": 30, "survey_data": {"name": "state", "settings": {}, "items": [
+        {"type": "calculate", "name": "st", "value": "1"}, {"type": "submit", "name": "go"}]}}
+    units = [survey(10, "intake"), {"type": "Pause", "position": 20, "wait_minutes": 60},
+             state, skip(40, "TRUE", 20, "SkipBackward"), page(50)]
+    assert "R-SURVEY-3" not in rules(units)
+    state["survey_data"]["items"].append({"type": "number", "name": "mood"})
+    assert "R-SURVEY-3" in rules(units)
