@@ -101,6 +101,15 @@ class TestSurveyForm:
         assert f.fields == {"age", "consent", "hobbies"}
         assert f.submit == ("go", "Go")
 
+    def test_showif_fields_not_sent_empty(self):
+        # a browser disables a hidden showif item; formr re-checks showif on the server
+        f = scenarios._SurveyForm()
+        f.feed('<form class="main_formr_survey" action="/r/"><div class="item"><input name="support" type="radio" value="1"></div>'
+               '<div class="form-group hidden" data-showif="support == 1"><div><input name="tips" type="text"></div></div>'
+               '<div><input name="age" type="number"></div></form>')
+        assert f.fields == {"support", "tips", "age"}
+        assert f.text_fields == {"age"}
+
 
 class TestRunUrl:
     def test_default_and_template(self, monkeypatch):

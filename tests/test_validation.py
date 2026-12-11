@@ -152,3 +152,18 @@ def test_shared_choice_list_accepted():
         {"type": "mc", "name": "likert", "choices": {"1": "lo", "5": "hi"}},
         {"type": "mc", "name": "a3", "choice_list": "likert"}]}
     assert validate_survey_data(sd, "Unit 10") == []
+
+
+def test_generated_choice_types_need_no_choices():
+    # range_ticks and rating_button build their choices from type_options (formr setMoreOptions)
+    sd = {"name": "s", "items": [{"type": "range_ticks", "name": "mood", "type_options": "1,100,1"},
+                                 {"type": "rating_button", "name": "agree", "type_options": "1,5,1"}]}
+    assert validate_survey_data(sd, "Survey") == []
+
+
+def test_empty_if_true_from_export_is_unset():
+    data = {"units": [{"type": "Survey", "position": 10, "survey_data": {"name": "s", "items": [
+        {"type": "note", "name": "hello", "label": "hi"}]}},
+        {"type": "SkipForward", "position": 20, "condition": "FALSE", "if_true": ""},
+        {"type": "Endpage", "position": 30}]}
+    assert not any("if_true" in e for e in validate_structure(data))

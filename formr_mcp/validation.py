@@ -22,7 +22,7 @@ CHOICES_REQUIRED = {
     "mc", "mc_button", "mc_multiple", "mc_multiple_button", "mc_heading",
     "choose_two_weekdays",
     "select_one", "select_multiple", "select_or_add_one",
-    "range", "range_ticks", "rating_button",
+    "range",
     "add_to_home_screen", "push_notification", "request_cookie",
 }
 
@@ -40,7 +40,8 @@ CHOICES_FORBIDDEN = {
 
 # Items where choices are allowed but not required are not explicitly
 # listed — they pass through validation without error in either case.
-# This includes: select_or_add_multiple, sex
+# This includes: select_or_add_multiple, sex, and range_ticks / rating_button, which
+# generate their choices from type_options (RangeTicks.php, RatingButton.php setMoreOptions).
 
 KNOWN_ITEM_TYPES = {
     "note", "note_iframe", "block", "submit",
@@ -326,7 +327,8 @@ def validate_structure(data: dict) -> list[str]:
 
         if unit_type in BRANCH_TYPES:
             if_true = unit.get("if_true")
-            if if_true is not None and (
+            # formr's own export writes "" for an unset if_true
+            if if_true not in (None, "") and (
                 not isinstance(if_true, int) or isinstance(if_true, bool)
             ):
                 errors.append(

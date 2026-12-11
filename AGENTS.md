@@ -105,4 +105,8 @@ Keep these guarantees when changing data tools, and keep `SKILL.md`, the server
 - The results endpoint does not say which rows are test sessions; `data.py` gets the test
   session codes from `/sessions?testing=1` and filters.
 - Scenario `answer` steps post the participant form (`form.main_formr_survey`) with its
-  hidden fields; formr reports an Endpage as unit type `Page`.
+  hidden fields, and send empty values for unanswered text fields except inside a
+  `data-showif` block (a browser disables hidden items; formr re-checks showif on the
+  server). formr reports an Endpage as unit type `Page`; once it has ended the session the
+  API reports no current unit, and `expect` takes the type of the unit at the session's
+  position.

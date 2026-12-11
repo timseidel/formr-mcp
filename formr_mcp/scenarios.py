@@ -77,13 +77,19 @@ class _SurveyForm(HTMLParser):
         self.action: str | None = None
         self.hidden: list[tuple[str, str]] = []
         self.fields: set[str] = set()
-        self.text_fields: set[str] = set()  # sent as "" when empty, like a browser
+        # sent as "" when empty, like a browser. Not fields inside a showif block: a browser
+        # disables them while hidden, and formr re-checks showif on the server, so leaving
+        # them out is right when hidden and still refused when shown and required.
+        self.text_fields: set[str] = set()
         self.submit: tuple[str, str] | None = None
         self._in = False
         self._depth = 0
+        self._divs: list[bool] = []  # open divs: has data-showif?
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        if tag == "div":
+            self._divs.append("data-showif" in a)
         if tag == "form":
             if "main_formr_survey" in (a.get("class") or "") and self.action is None:
                 self._in, self._depth, self.action = True, 1, a.get("action")
@@ -104,10 +110,12 @@ class _SurveyForm(HTMLParser):
         else:
             self.fields.add(name.removesuffix("[]"))
             if tag in ("textarea", "select") or typ not in ("radio", "checkbox"):
-                if not name.endswith("[]"):
+                if not name.endswith("[]") and not any(self._divs):
                     self.text_fields.add(name)
 
     def handle_endtag(self, tag):
+        if tag == "div" and self._divs:
+            self._divs.pop()
         if tag == "form" and self._in:
             self._depth -= 1
             if self._depth == 0:
@@ -289,6 +297,13 @@ async def run_scenario(client: FormrClient, run: str, scenario: dict,
                 want = dict(arg)
                 if want.get("unit_type") == "Endpage":  # formr reports Endpage as Page
                     want["unit_type"] = "Page"
+                # Once a Stop Point has ended the session, formr reports no current unit:
+                # take the type of the unit at the session's last position. (A run that ends
+                # past its last unit without a Stop Point stays at that unit's position.)
+                if st.get("unit_type") is None and st.get("ended"):
+                    units = (await client.get_run_structure(run)).get("units", [])
+                    at = next((u.get("type") for u in units if u.get("position") == st.get("position")), None)
+                    st["unit_type"] = "Page" if at in ("Page", "Endpage") else None
                 bad = [f"{k}: expected {v!r}, got {st.get(k)!r}"
                        for k, v in want.items() if k != "text" and st.get(k) != v]
                 if "text" in arg:

@@ -264,6 +264,52 @@ class TestCommonMistakes:
         assert not any("assignment" in f["message"].lower() for f in findings)
 
 
+    @pytest.mark.parametrize("cond", [
+        "length(em) = 0 || is.na(em)",
+        "em <- tail(intake$email, 1)\nlength(em) = 0",
+        "consent$agree = 1",
+        "val = last(x$y)\nval = 1",
+    ])
+    def test_assignment_flagged(self, cond):
+        findings = _check_common_mistakes(_make_structure([_make_branch(cond, 30, 10)]))
+        assert any("assignment" in f["message"] for f in findings), cond
+
+    @pytest.mark.parametrize("cond", [
+        "val = last(x$y)\nlength(val) == 0 || !(val %in% 'is_phone')",
+        "!back_to_back(ping,\n   created  = ping$created,\n   n = 3)",
+        "tryCatch(x$y > 1, error = function(e) FALSE)",
+        "x$y == 'a=b' # note: a = b",
+        "x$y >= 2 && x$z <= 3 && x$w != 1",
+    ])
+    def test_assignment_not_flagged(self, cond):
+        findings = _check_common_mistakes(_make_structure([_make_branch(cond, 30, 10)]))
+        assert not any("assignment" in f["message"] for f in findings), cond
+
+
+class TestBlindSurveys:
+    def test_unknown_survey_not_reported_when_a_survey_is_not_embedded(self):
+        structure = _make_structure([
+            {"type": "Survey", "position": 10, "study_id": 5},
+            _make_branch("isTRUE(intake$age >= 18)", 30, 20),
+            {"type": "Endpage", "position": 30},
+        ])
+        assert not any("intake" in f["message"] for f in _check_variable_references(structure))
+
+    def test_unknown_survey_reported_when_all_embedded(self):
+        structure = _make_structure([
+            _make_survey("screen", 10, [{"type": "number", "name": "age"}]),
+            _make_branch("isTRUE(intake$age >= 18)", 30, 20),
+        ])
+        assert any("intake" in f["message"] for f in _check_variable_references(structure))
+
+    def test_system_column_of_unknown_survey_reported(self):
+        structure = _make_structure([
+            _make_survey("diary", 10, [{"type": "number", "name": "mood"}]),
+            _make_branch("nrow(diar$ended) > 3", 30, 20),
+        ])
+        assert any("diar" in f["message"] for f in _check_variable_references(structure))
+
+
 class TestAnalyzeRun:
     def test_file_not_found(self):
         with pytest.raises(FileNotFoundError, match="No local file"):

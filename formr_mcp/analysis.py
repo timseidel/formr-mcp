@@ -244,6 +244,12 @@ def _check_variable_references(structure: dict) -> list[dict]:
                         names.add(iname)
             survey_items[sname] = names
 
+    # A Survey unit without embedded survey_data (a structure fetched without surveys) hides
+    # its name: an unknown survey name may be that one, so it is not reported.
+    blind = any(u.get("type") == "Survey" and not (isinstance(u.get("survey_data"), dict)
+                                                    and u["survey_data"].get("name"))
+                for u in units)
+
     builtin_tables = {
         "survey_unit_sessions", "survey_run_sessions", "survey_users",
         "externals", "shuffle",
@@ -271,9 +277,9 @@ def _check_variable_references(structure: dict) -> list[dict]:
                 continue
             if survey_name in locals_here or survey_name in custom_r_names:
                 continue
-            if var_name in FORMR_SYSTEM_COLUMNS:
-                continue
             if survey_name not in survey_items:
+                if blind:
+                    continue
                 key = (source["location"], survey_name, "missing_survey")
                 if key not in seen_issues:
                     seen_issues.add(key)
@@ -282,7 +288,7 @@ def _check_variable_references(structure: dict) -> list[dict]:
                         "message": f"Survey '{survey_name}' referenced in {source['location']} but no survey unit with that name exists",
                         "location": source["location"],
                     })
-            elif var_name not in survey_items[survey_name]:
+            elif var_name not in survey_items[survey_name] and var_name not in FORMR_SYSTEM_COLUMNS:
                 key = (source["location"], survey_name, var_name)
                 if key not in seen_issues:
                     seen_issues.add(key)
@@ -404,7 +410,8 @@ def _check_branch_flow(structure: dict) -> list[dict]:
             findings.append({
                 "severity": "warning",
                 "message": f"Position {p} {label} appears unreachable — no path from the first unit "
-                           f"reaches it (Page/Endpage units end the session; only a branch can jump past them)",
+                           f"reaches it (Page/Endpage units end the session; only a branch can jump past them). "
+                           f"Fine if participants are moved there by hand",
                 "location": f"Position {p} ({utype})",
             })
 
@@ -484,7 +491,43 @@ def _check_item_consistency(structure: dict) -> list[dict]:
 
 # ── Common mistakes detector ──────────────────────────────────────────
 
-_ASSIGNMENT_IN_CONDITION_RE = re.compile(r"(?:^|[^=!<>])(?<!=)=(?!=)")
+_STRING_OR_COMMENT_RE = re.compile(r"#[^\n]*|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`[^`]*`")
+_IDENTIFIER_RE = re.compile(r"^[A-Za-z.][\w.]*$")
+
+
+def _suspicious_assignment(condition: str) -> bool:
+    """True if a condition uses `=` where `==` was likely meant: a lone `=` outside any call's
+    parentheses (inside them it is a named argument, and R's syntax check catches the invalid
+    ones), unless it assigns a plain name in a statement that is not the last one
+    (`val = last(x$y)` on its own line, used below)."""
+    code = _STRING_OR_COMMENT_RE.sub(lambda m: " " * len(m.group(0)), condition)
+    statements: list[tuple[int, int]] = []
+    depth, start = 0, 0
+    for i, ch in enumerate(code):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(depth - 1, 0)
+        elif depth == 0 and ch in "\n;{}":
+            statements.append((start, i))
+            start = i + 1
+    statements.append((start, len(code)))
+    statements = [(a, b) for a, b in statements if code[a:b].strip()]
+    for n, (a, b) in enumerate(statements):
+        depth = 0
+        for i in range(a, b):
+            ch = code[i]
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth = max(depth - 1, 0)
+            elif ch == "=" and depth == 0 and code[i - 1:i] not in ("=", "!", "<", ">") \
+                    and code[i + 1:i + 2] != "=":
+                lhs = code[a:i].strip()
+                if _IDENTIFIER_RE.match(lhs) and n < len(statements) - 1:
+                    break  # a local variable, used by a later statement
+                return True
+    return False
 
 
 def _check_common_mistakes(structure: dict) -> list[dict]:
@@ -497,27 +540,14 @@ def _check_common_mistakes(structure: dict) -> list[dict]:
 
         if utype in ("Branch", "SkipForward", "SkipBackward"):
             condition = _text(unit.get("condition"))
-            # Skip multi-statement R conditions that use real assignment or define functions:
-            # their `=` signs are named arguments (e.g. tryCatch(error = function(e) ...)),
-            # not `=`-instead-of-`==` typos. This heuristic only targets simple conditions.
-            uses_real_r = "<-" in condition or "function(" in condition
-            if condition and condition.strip() and not uses_real_r:
-                m = _ASSIGNMENT_IN_CONDITION_RE.search(condition)
-                if m and "^" not in condition:
-                    # The = sign is at m.end() - 1 (the match includes
-                    # an optional preceding char from [^=!<>] or ^).
-                    eq_pos = m.end() - 1
-                    char_before_eq = condition[eq_pos - 1] if eq_pos > 0 else ""
-                    char_after_eq = condition[eq_pos + 1] if eq_pos + 1 < len(condition) else ""
-                    is_named_arg = char_before_eq.isalnum() or char_before_eq == "_"
-                    if char_before_eq != "!" and char_after_eq != "=" and not is_named_arg:
-                        findings.append({
-                            "severity": "warning",
-                            "message": f"{utype} at position {pos}: condition may contain "
-                                        f"assignment (=) instead of comparison (==): "
-                                        f"'{condition}'",
-                            "location": f"{utype} condition at position {pos}",
-                        })
+            if condition.strip() and _suspicious_assignment(condition):
+                findings.append({
+                    "severity": "warning",
+                    "message": f"{utype} at position {pos}: condition may contain "
+                                f"assignment (=) instead of comparison (==): "
+                                f"'{condition}'",
+                    "location": f"{utype} condition at position {pos}",
+                })
 
     run_settings = structure.get("settings", {})
     md = run_settings.get("use_material_design")
@@ -784,18 +814,14 @@ def _check_run_semantics(structure: dict) -> list[dict]:
 
 # ── Main analysis function ───────────────────────────────────────────
 
-def analyze_run(name: str) -> str:
-    """Fast static checks. Reports only problems; the real engine is the ground truth
-    for behaviour (use test sessions / scenarios for that)."""
-    structure = load_structure(name)
-    run_name = structure.get("name", name)
-
+def analyze_structure(structure: dict) -> list[dict]:
+    """All static findings for a run structure: dicts with severity and message (the R
+    syntax check runs only if R is installed)."""
     findings = (_check_variable_references(structure) + _check_branch_flow(structure)
                 + _check_item_consistency(structure) + _check_common_mistakes(structure)
                 + _check_item_quality(structure) + _check_run_semantics(structure))
 
     expressions = _extract_r_expressions(structure)
-    r_note = ""
     if expressions and _r_available():
         unique = list(dict.fromkeys(e["expr"] for e in expressions))
         where: dict[str, str] = {}
@@ -806,7 +832,19 @@ def analyze_run(name: str) -> str:
                 short = expr[:80] + ("..." if len(expr) > 80 else "")
                 findings.append({"severity": "error",
                                  "message": f"R syntax error in {where.get(expr, '?')}: \"{short}\" → {err}"})
-    elif expressions:
+    return findings
+
+
+def analyze_run(name: str) -> str:
+    """Fast static checks. Reports only problems; the real engine is the ground truth
+    for behaviour (use test sessions / scenarios for that)."""
+    structure = load_structure(name)
+    run_name = structure.get("name", name)
+
+    findings = analyze_structure(structure)
+    expressions = _extract_r_expressions(structure)
+    r_note = ""
+    if expressions and not _r_available():
         r_note = f" (R not installed: {len(expressions)} R expressions not syntax-checked)"
 
     errors = [f for f in findings if f["severity"] == "error"]
