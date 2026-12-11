@@ -26,7 +26,7 @@ always executes its `value` as R:
 
 | Value | Effect |
 |-------|--------|
-| `nrow(friend_rate)` | Count of previous entries in this survey |
+| `nrow(friend_rate)` | Count of entries in this survey, including the current one (rows exist from entry) |
 | `friend_list[, paste0("name_friend", friend_nr)]` | Lookup from another survey |
 | `sticky` | Preserves last entered value |
 | `ifelse(sex, "his", "her")` | Conditional text |
@@ -111,7 +111,9 @@ date(now()) > as.Date(baseline$created) && hour(now()) >= 9
 Access previously collected data using `survey_name$variable_name`:
 
 - `demographics$age` — the `age` variable from the `demographics` survey
-- `nrow(diary)` — number of rows submitted for the `diary` survey
+- `nrow(diary)` — number of rows of the `diary` survey for this participant, including a
+  started but unfinished one (a row exists from the moment the survey is entered); count
+  completed entries with `sum(!is.na(diary$ended))`
 - `friend_list[, "name_friend1"]` — specific column from another survey
 - `tail(diary$created, 1)` — timestamp of the most recent diary entry
 - `diary$created` vector — all submission timestamps for the `diary` survey
@@ -266,6 +268,10 @@ note labels, Page/Email bodies, and External code.
 
 - **The one hard rule:** a custom_r function **cannot see variables defined in inline R code**.
   It only sees its own arguments and globals. So pass survey data in explicitly.
+- **Pass columns, not whole surveys.** formr gives a unit only the survey columns whose names
+  (or scale stem) occur in that unit's own code, so `score(mysurvey)` hands the function a
+  data frame without the item columns it reads inside. Write `score(mysurvey$item_1,
+  mysurvey$item_2)` (or name the columns in the call some other way).
 - Edit it in the admin UI (Settings → R Functions) or via the MCP:
   `update_run_settings(name, {"custom_r": "..."})`. It appears in the structure file as
   `settings.custom_r`.

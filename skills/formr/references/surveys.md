@@ -377,8 +377,8 @@ All accept `min,max` in type_options (e.g. `2013-01-01,2014-01-01`, `-2years,now
 | Type | MySQL | Choices | type_options | Description |
 |------|-------|---------|--------------|-------------|
 | `range` | INT UNSIGNED | **Required** | `min,max,step` (0,100,1) | Slider. `choice1` = left label, `choice2` = right label. Value hidden. |
-| `range_ticks` | INT UNSIGNED | **Required** | `min,max,step` (0,100,1) | Slider with tick marks + tooltip. |
-| `rating_button` | SMALLINT | **Required** | `min,max,step` (1,5,1) | Numbered buttons. `choice1` = left label, `choice2` = right label. Choices auto-generated from range. |
+| `range_ticks` | INT UNSIGNED | Optional | `min,max,step` (0,100,1) | Slider with tick marks + tooltip. Ticks are generated from `type_options`; choices are not needed. |
+| `rating_button` | SMALLINT | Optional | `min,max,step` (1,5,1) | Numbered buttons. Choices are generated from the range; `choice1` = left label, `choice2` = right label if given. |
 | `sex` | TINYINT UNSIGNED | Optional | — | Male/female buttons. 1 = male, 2 = female. Choices auto-set if absent. |
 
 ### Hidden / Automatic (no user input)

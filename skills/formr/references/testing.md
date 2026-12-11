@@ -29,7 +29,7 @@ Steps run in order; each has one key:
 | `{"visit": true}` | Opens the participant page; this runs the engine, like a reload. |
 | `{"move_to": 30}` | Forces the session to a position, then visits. Good for starting mid-run. The unit left behind is ended as `manual_admin_push` (a survey there is **not** marked complete); the visit executes the target. |
 | `{"execute": true}` | Runs the engine through the API without a page view, **as the participant would**: a Wait jumps to its `body`, a Stop Point ends the session. It does not behave like the background queue. |
-| `{"advance": true}` | Ends the current unit as `moved` and moves on (the admin "next" button); the cascade after it runs as a participant request. A survey skipped this way is **not** completed (its row has no `ended`). Use it to get past a Pause/Wait without waiting. |
+| `{"advance": true}` | Ends the current unit as `moved` and moves on (the admin "next" button); the cascade after it runs as a participant request. A survey skipped this way is **not** completed (its row has no `ended`). Use it to get past a Pause/Wait without waiting. Because the cascade is a participant request, advancing past a Pause that is followed by a Wait lands on the Wait's `body`, not after it: to see that Wait hold, let the real queue reach it with a `wait` step (on a server whose queue runs). |
 | `{"skip_wait": true}` | Advances past Pause/Wait units until the session is somewhere else, like the timer expiring: a Wait continues at the **next** position, not at its `body`. Use it for "the next day" in diaries; it doesn't skip Emails, so a stuck Email still shows up. |
 | `{"expect_email": {"to": "…@agentmail.to", "subject": "Day 1", "body": "Anna", "within": 180}}` | Waits until an email to that address arrives (sent since the scenario started) with `subject` in its subject and `body` in its text. Needs an AgentMail inbox and its key as `AGENTMAIL_API_KEY` in `.env`. `name+tag@agentmail.to` addresses keep scenarios apart. |
 | `{"wait": 70}` | Pauses the scenario (up to 300 s). formr rate-limits emails per sender and recipient (for test sessions by default 3 a minute and 10 an hour), so space out email "days". |
@@ -49,8 +49,12 @@ them: a Stop Point reached by the queue that waits for the visit, a `cron_only` 
 is only sent by the queue, a Wait that holds. `references/run-semantics.md` says which
 context does what.
 Emails are sent for real from test sessions too (testing only changes rate limits). Never
-use real people's addresses in scenarios. To test delivery, use an AgentMail inbox you
-control with `expect_email`; otherwise test the no-address path.
+use real people's addresses in scenarios, and never invent one at a real mail provider
+(`…@gmail.com`, a university domain, …): someone may own it. formr refuses domains
+without a mail server (`example.invalid`), so without an inbox you control you cannot test
+delivery: test the no-address path, check that the email was queued (`history`), and ask
+the user for a test inbox. To test delivery, use an AgentMail inbox you control with
+`expect_email`.
 
 Scenario sessions are marked as test sessions in formr. They show up in `run_sessions`
 as "test" and are what `pull_results` pulls by default.

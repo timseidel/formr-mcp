@@ -78,9 +78,13 @@ Participant data may be pulled during development and pretests, with care:
   Pause before it.
 - **A condition must return exactly one TRUE/FALSE.** Logical `NA` and `logical(0)` halt
   the participant; a vector is decided by its first element, silently; a number of 2 or
-  more jumps to that position (`nrow(x)`, `shuffle$group`); numeric `NA` and any
-  non-empty string (even `"FALSE"`) count as TRUE. Use `isTRUE(...)`, `last()`/`tail(x, 1)`,
+  more jumps to that position (`nrow(x)`, `shuffle$group`), ignoring `if_true`, or
+  continues at the next unit if no unit is there; numeric `NA` and any non-empty string
+  except `"0"` (even `"FALSE"`) count as TRUE. Use `isTRUE(...)`, `last()`/`tail(x, 1)`,
   comparisons, `nrow(survey) == 0` guards.
+- **One request runs at most 11 units.** More than 11 automated units in a row (skips,
+  emails, shuffles) stop the participant there until their next visit, and a loop without
+  a Survey, Pause or Wait in it hits the same limit.
 - **Surveys in a timed loop need an access window** (`expire_invitation_after`, plus
   `expire_after` or a grace period); otherwise one ignored prompt stops the loop for that
   participant.
@@ -89,8 +93,10 @@ Participant data may be pulled during development and pretests, with care:
 - **Bare item names only work within the same survey** (showif/value). Elsewhere write
   `survey$item`.
 - **An Email unit without a recipient blocks the session.** If the address item is
-  empty, the unit logs `no_recipient` and never ends (verified on formr v1.15). Make the
-  address required, or skip the Email with a `SkipForward` when it's empty.
+  empty, the unit logs `no_recipient` and never ends: the participant sees a generic
+  "could not be sent" message, and formr retries every 10 minutes without limit (verified
+  on formr v1.15). Make the address required, or skip the Email with a `SkipForward` when
+  it's empty.
 - **`type_options` is a string**: `"0,120,1"` for number, `"1"` for a 1 ms auto-submit.
 - **Choices need `choice_list`** (the upload tool adds it for inline `choices`). A shared
   list must be defined in the same survey: one item carries the `choices` (its name or its
