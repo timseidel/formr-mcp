@@ -1,0 +1,71 @@
+{
+ "name": "eval-points",
+ "settings": {},
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "intake",
+   "survey_data": {
+    "name": "rpts_intake",
+    "settings": {},
+    "items": [
+     {
+      "type": "text",
+      "name": "nickname",
+      "label": "What nickname should we use for you?"
+     },
+     {
+      "type": "submit",
+      "name": "go",
+      "label": "Start"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Pause",
+   "position": 20,
+   "description": "until 08:00 next day, shows the feedback",
+   "wait_until_time": "08:00:00",
+   "body": "`r s <- as.numeric(rpts_diary$steps[!is.na(rpts_diary$ended)]); d <- length(s); p <- floor(s / 1000) * 10; r <- rle(s >= 5000); bonus <- any(r$values & r$lengths >= 3); total <- sum(p) + 100 * bonus`\n\n`r if (d == 0) 'Thanks! Your first diary opens tomorrow at 08:00.' else paste0('Day ', d, ': ', p[d], ' points, total ', total)`\n\nYour next diary opens at 08:00."
+  },
+  {
+   "type": "Survey",
+   "position": 30,
+   "description": "diary",
+   "survey_data": {
+    "name": "rpts_diary",
+    "settings": {},
+    "items": [
+     {
+      "type": "number",
+      "name": "steps",
+      "label": "How many steps did you walk yesterday?",
+      "type_options": "0,50000,1"
+     },
+     {
+      "type": "submit",
+      "name": "save",
+      "label": "Save"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipBackward",
+   "position": 40,
+   "description": "next day until 5 diaries",
+   "condition": "sum(!is.na(rpts_diary$ended)) < 5",
+   "if_true": 20,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Endpage",
+   "position": 50,
+   "description": "final feedback",
+   "body": "`r s <- as.numeric(rpts_diary$steps[!is.na(rpts_diary$ended)]); d <- length(s); p <- floor(s / 1000) * 10; r <- rle(s >= 5000); bonus <- any(r$values & r$lengths >= 3); total <- sum(p) + 100 * bonus`\n\nDay `r d`: `r p[d]` points, total `r total`\n\nWell done, `r rpts_intake$nickname`! Total: `r total` points\n\n`r if (bonus) 'Streak bonus earned' else 'No streak bonus'`"
+  }
+ ]
+}

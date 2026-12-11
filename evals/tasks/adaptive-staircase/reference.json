@@ -1,0 +1,9 @@
+{"name": "eval-staircase", "settings": {}, "units": [
+ {"type": "Survey", "position": 10, "description": "one pass of the staircase", "survey_data": {"name": "rstair_pass", "settings": {}, "items": [
+   {"type": "note", "name": "level_note", "label": "`r x <- na.omit(as.numeric(rstair_pass$rating))`### Level `r Reduce(function(l, r) min(5, max(1, l + c(1, 0, -1)[r])), x, 3)`"},
+   {"type": "mc", "name": "rating", "label": "How difficult was this level?", "choices": {"1": "too easy", "2": "just right", "3": "too hard"}},
+   {"type": "submit", "name": "send", "label": "Next"}]}},
+ {"type": "SkipBackward", "position": 20, "description": "next pass unless two 'just right' in a row or 8 passes",
+  "condition": "x <- na.omit(as.numeric(rstair_pass$rating))\nstable <- length(x) >= 2 && all(tail(x, 2) == 2)\n!stable && length(x) < 8",
+  "if_true": 10, "automatically_jump": 1, "automatically_go_on": 1},
+ {"type": "Endpage", "position": 30, "body": "`r x <- na.omit(as.numeric(rstair_pass$rating))`Final level: `r Reduce(function(l, r) min(5, max(1, l + c(1, 0, -1)[r])), x, 3)`\n\nPasses: `r length(x)`\n\n`r if (length(x) >= 2 && all(tail(x, 2) == 2)) 'Stable' else 'Limit reached'`"}]}

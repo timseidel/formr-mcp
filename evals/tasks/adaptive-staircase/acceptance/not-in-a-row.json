@@ -1,0 +1,86 @@
+{
+ "description": "two 'just right' that are not in a row do not stop the loop",
+ "steps": [
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 3"
+   }
+  },
+  {
+   "answer": {
+    "rating": 2
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 3"
+   }
+  },
+  {
+   "answer": {
+    "rating": 1
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 4"
+   }
+  },
+  {
+   "answer": {
+    "rating": 2
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 4"
+   }
+  },
+  {
+   "answer": {
+    "rating": 3
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 3"
+   }
+  },
+  {
+   "answer": {
+    "rating": 2
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 3"
+   }
+  },
+  {
+   "answer": {
+    "rating": 2
+   }
+  },
+  {
+   "expect": {
+    "text": "Final level: 3"
+   }
+  },
+  {
+   "expect": {
+    "text": "Passes: 6"
+   }
+  },
+  {
+   "expect": {
+    "text": "Stable"
+   }
+  }
+ ]
+}

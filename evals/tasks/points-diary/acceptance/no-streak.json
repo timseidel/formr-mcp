@@ -1,0 +1,90 @@
+{
+ "description": "totals and rounding without a streak (999 steps -> 0 points; 5000+ on days 2, 3, 5 only)",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Kim"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 999
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 1: 0 points, total 0"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 5400
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 2: 50 points, total 50"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 12000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 3: 120 points, total 170"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 4999
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 4: 40 points, total 210"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 7000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 5: 70 points, total 280"
+   }
+  },
+  {
+   "expect": {
+    "text": "Well done, Kim!"
+   }
+  },
+  {
+   "expect": {
+    "text": "Total: 280 points"
+   }
+  },
+  {
+   "expect": {
+    "text": "No streak bonus"
+   }
+  }
+ ]
+}

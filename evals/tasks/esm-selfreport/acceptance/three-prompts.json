@@ -1,0 +1,19 @@
+{
+ "description": "intake, three prompts (each reached when its time is up), waiting page after each of the first two, then the thank-you page. Needs the background queue (wait steps). Fails if a prompt loops back to a Wait that the participant's request reaches (C40).",
+ "steps": [
+  {"answer": {"nickname": "Test"}},
+  {"expect": {"unit_type": "Pause", "text": "Next prompt soon"}},
+  {"wait": 240},
+  {"skip_wait": true},
+  {"answer": {"mood": 2}},
+  {"expect": {"unit_type": "Pause", "text": "Next prompt soon"}},
+  {"wait": 240},
+  {"skip_wait": true},
+  {"answer": {"mood": 3}},
+  {"expect": {"unit_type": "Pause", "text": "Next prompt soon"}},
+  {"wait": 240},
+  {"skip_wait": true},
+  {"answer": {"mood": 5}},
+  {"expect": {"text": "Thank you, Test"}}
+ ]
+}

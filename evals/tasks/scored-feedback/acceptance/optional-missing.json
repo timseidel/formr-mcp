@@ -1,0 +1,37 @@
+{
+ "description": "stress_6 left empty: mean of the other five items (3.8; counting the gap as 0 gives 3.2, without na.rm NA)",
+ "steps": [
+  {
+   "answer": {
+    "stress_1": 1,
+    "stress_2": 4,
+    "stress_3": 2,
+    "stress_4": 5,
+    "stress_5": 1,
+    "age": 45,
+    "support": 0
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey"
+   }
+  },
+  {
+   "answer": {
+    "contact_ok": 0
+   }
+  },
+  {
+   "expect": {
+    "ended": true,
+    "text": "Your stress score: 3.8"
+   }
+  },
+  {
+   "expect": {
+    "text": "High stress"
+   }
+  }
+ ]
+}

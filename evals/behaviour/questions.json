@@ -1,0 +1,345 @@
+{
+  "about": "Questions about how formr behaves, written as a researcher would ask them. Every answer is backed by an end-to-end case on the engine (formr v1.15.0): the conformance cases in the website repo's formr/spec/run-semantics.cases.json (`cases`) and the rules in skills/formr/references/run-semantics.md (`rules`). key_points are what a correct answer must say; misconception is the tempting wrong answer, which makes an answer wrong if it asserts it.",
+  "questions": [
+    {
+      "id": "wait-after-survey",
+      "question": "My diary run is: Survey `diary` at position 10, a Wait at 20 (wait_minutes 1440, body 10), and an Endpage at 30. The idea is that participants fill in the diary and then the Wait holds them for 24 hours before the next entry. A participant submits the diary on day 1. What happens right after they submit?",
+      "answer": "The participant's own request reaches the Wait before it has elapsed, and a Wait reached outside the background queue jumps to its body position at once. The participant is sent straight back to position 10 and sees a new diary entry immediately; there is no 24-hour hold. To hold them, put a Pause (or a Pause before the Wait) there so the queue reaches the Wait.",
+      "key_points": [
+        "The Wait does not hold the participant: it jumps to its body (position 10) immediately",
+        "So the diary is shown again right away (a new iteration), not after 24 hours",
+        "Fix: use a Pause, or put a Pause before the Wait so the background queue reaches it"
+      ],
+      "misconception": "The participant waits 24 hours before the next diary entry.",
+      "cases": ["C13", "C38"],
+      "rules": ["R-WAIT-1"]
+    },
+    {
+      "id": "na-logical-vs-numeric",
+      "question": "Two SkipForward units, both with if_true = 50. The condition of the first evaluates to a logical NA (e.g. `intake$age >= 18` when age was left empty). The condition of the second evaluates to a numeric NA (NA_real_, e.g. from `as.numeric()` on a missing value). What does formr do with each?",
+      "answer": "Logical NA halts the skip: the participant stays at the skip unit (blank page), formr re-checks it later through the queue (first after 10 minutes) and notifies the admin; it neither jumps nor continues. Numeric NA reaches formr as the string \"NA\", which is truthy, so the second skip jumps to position 50.",
+      "key_points": [
+        "Logical NA: the skip halts/gets stuck (not jump, not continue), re-checked later (about 10 min), admin notified",
+        "Numeric NA: arrives as the string \"NA\", which counts as TRUE, so the skip jumps to if_true (50)",
+        "Robust form: wrap the condition in isTRUE()"
+      ],
+      "misconception": "NA is treated as FALSE and the participant continues to the next unit (for either condition).",
+      "cases": ["C05", "C06"],
+      "rules": ["R-SKIP-3", "R-SKIP-4", "R-RVAL-2"]
+    },
+    {
+      "id": "string-false",
+      "question": "A SkipForward condition is `ifelse(screen$score > 3, \"TRUE\", \"FALSE\")`. For a participant with score 2 the condition returns the string \"FALSE\". Does the skip jump to if_true or continue?",
+      "answer": "It jumps. Strings that are not date-times are judged by PHP truthiness: any non-empty string other than \"0\" is TRUE, so \"FALSE\" (and \"no\", \"NA\") jumps. Only \"\" and \"0\" are false. Return a logical instead.",
+      "key_points": [
+        "It jumps to if_true",
+        "The string \"FALSE\" is truthy (only \"\" and \"0\" count as false)",
+        "Return a logical TRUE/FALSE instead of strings"
+      ],
+      "misconception": "The string \"FALSE\" is read as FALSE and the run continues to the next position.",
+      "cases": ["C10"],
+      "rules": ["R-SKIP-4"]
+    },
+    {
+      "id": "computed-jump",
+      "question": "I want to skip the intro (jump to position 60) for returning participants, so I wrote the SkipForward condition `nrow(diary)`, thinking 0 is FALSE and anything else is TRUE. The run has units at 10, 20, 30, 40, 50, 60, 70. What happens for a participant with 0, 1, 3 and 30 rows in `diary`?",
+      "answer": "A number of 2 or more is treated as a jump target (computed jump), ignoring if_true. 0 → FALSE, continue to the next position; 1 → TRUE, jump to 60; 3 → jump to position 3, and since no unit is there it continues to the next position (admin notified), so it does NOT go to 60; 30 → jumps to position 30, ignoring if_true. Write `nrow(diary) > 0`.",
+      "key_points": [
+        "0 → continue to next position; 1 → jump to if_true (60)",
+        "Values of 2 or more are computed jump targets that ignore if_true",
+        "3 rows: no unit at position 3, so it continues to the next position (not to 60)",
+        "30 rows: jumps to position 30",
+        "Fix: write a comparison such as nrow(diary) > 0"
+      ],
+      "misconception": "Any non-zero row count jumps to position 60.",
+      "cases": ["C08", "C09", "C44"],
+      "rules": ["R-SKIP-5"]
+    },
+    {
+      "id": "if-true-missing",
+      "question": "I deleted the unit at position 45, but a SkipForward still has if_true = 45. Its condition is TRUE for a participant. What happens to that participant?",
+      "answer": "The skip halts: with no unit at if_true, formr records an error, the participant stays at the skip (blank page), and it is retried later through the queue. It does not fall through to the next unit.",
+      "key_points": [
+        "The participant is stuck at the skip (halt/error), not moved on",
+        "It does not continue to the next position"
+      ],
+      "misconception": "formr skips the missing target and continues with the next unit.",
+      "cases": ["C11"],
+      "rules": ["R-SKIP-6"]
+    },
+    {
+      "id": "empty-result",
+      "question": "A SkipForward condition is `diary$mood[diary$day == 15] > 3`. For a participant who has no diary row with day 15, what happens?",
+      "answer": "The expression returns logical(0) (an empty vector). formr treats an empty result as an error: the skip halts, the participant stays there and it is re-checked later. Wrap it, e.g. `isTRUE(any(...))`.",
+      "key_points": [
+        "The result is empty (logical(0))",
+        "The skip halts (participant stuck at the skip, re-checked later), it neither jumps nor continues"
+      ],
+      "misconception": "An empty result counts as FALSE and the participant continues.",
+      "cases": ["C07"],
+      "rules": ["R-SKIP-3"]
+    },
+    {
+      "id": "loop-rows",
+      "question": "A training run: Survey `practice` at 10, SkipBackward at 20 with condition `nrow(practice) < 3` and if_true 10, Endpage at 30. A participant completes the survey three times. How many rows does `practice` have for this participant afterwards, what does `nrow(practice)` return when the skip is evaluated after the second completion, and where does the participant end up?",
+      "answer": "Each pass through the survey creates a new unit session and a new results row, and R sees all of the participant's rows. After the 2nd completion nrow is 2 (< 3), so they loop again; after the 3rd it is 3, the condition is FALSE and they continue to the Endpage at 30. They have 3 rows. Note rows are created when the survey is entered, so an unfinished pass also counts.",
+      "key_points": [
+        "One results row per pass: 3 rows",
+        "nrow(practice) is 2 after the second completion (so the loop runs once more)",
+        "After the third completion the condition is FALSE and the participant reaches the Endpage",
+        "R sees all of the participant's rows across iterations (rows exist from entry, so unfinished passes count too)"
+      ],
+      "misconception": "The survey has a single row that is overwritten on each pass.",
+      "cases": ["C02"],
+      "rules": ["R-US-2", "R-DATA-1", "R-SURVEY-1"]
+    },
+    {
+      "id": "execution-ceiling",
+      "question": "My run starts with 12 SkipForward units in a row (positions 10 to 120) whose conditions are all FALSE, followed by an Endpage at 130. What does a new participant see on their first visit?",
+      "answer": "One request executes at most 11 units. The participant stops after 11 skips (at position 120, whose unit session is created but not executed) and sees no end page; the next visit continues and shows the Endpage.",
+      "key_points": [
+        "formr executes at most 11 units per request",
+        "On the first visit the participant does not reach the Endpage",
+        "The next visit continues and reaches the Endpage"
+      ],
+      "misconception": "All 12 skips run and the participant sees the Endpage on the first visit.",
+      "cases": ["C19"],
+      "rules": ["R-EXEC-3"]
+    },
+    {
+      "id": "no-final-page",
+      "question": "My run is just one Survey at position 10, with no Endpage. What happens when a participant submits the last page of the survey?",
+      "answer": "Moving past the last unit ends the participant's run session silently; the position stays at 10. There is no final page with a thank-you message. Add an Endpage (Stop Point) at the end.",
+      "key_points": [
+        "The run session ends",
+        "No final/thank-you page is shown (ended silently)",
+        "Add an Endpage at the end"
+      ],
+      "misconception": "formr shows a default thank-you page, or the participant can't finish.",
+      "cases": ["C18"],
+      "rules": ["R-MOVE-2"]
+    },
+    {
+      "id": "pause-without-cron",
+      "question": "A run has a Survey, then a Pause of 60 minutes, then an Email inviting the participant to the next survey. The run's cron (cron_active) is switched off. A participant completes the first survey and does not open the study link again. Is the email sent after 60 minutes?",
+      "answer": "No. Without cron no background process ends the Pause; it ends only when the participant opens the link again, and only then is the email sent. With cron_active = 1 the queue ends the Pause after 60 minutes and the email is sent then.",
+      "key_points": [
+        "No email is sent while the participant stays away",
+        "Without cron the Pause ends only on the participant's next visit",
+        "With cron active the queue would end the Pause and send the email after 60 minutes"
+      ],
+      "misconception": "The email is sent after 60 minutes regardless of the cron setting.",
+      "cases": ["C01", "C39"],
+      "rules": ["R-PAUSE-4", "R-QUEUE-1"]
+    },
+    {
+      "id": "pause-relative-to-recheck",
+      "question": "In a waiting room I use a Pause whose relative_to is an R expression returning FALSE until a partner has arrived (and TRUE after). How quickly does a waiting participant move on once the partner arrives?",
+      "answer": "A relative_to that returns FALSE is re-checked by the queue with a back-off: every 10 minutes while the Pause is under 1 hour old, every hour while it is under a day old, then every 6 hours. So the participant moves on only at the next re-check (up to 10 min early on, much longer later), not instantly.",
+      "key_points": [
+        "Not immediately: FALSE is re-checked on a schedule",
+        "About every 10 minutes during the first hour",
+        "Hourly up to a day (then every 6 hours)"
+      ],
+      "misconception": "The Pause ends within seconds of the condition becoming TRUE.",
+      "cases": ["C16"],
+      "rules": ["R-PAUSE-3", "R-BACKOFF-1"]
+    },
+    {
+      "id": "survey-start-window",
+      "question": "A survey has expire_invitation_after = 60 (minutes) and is followed by an Endpage. The participant opens the survey link 2 hours after reaching it, without having started it. What happens?",
+      "answer": "The start window has passed, so the survey expires (its results row is marked expired) and the run moves on to the next unit, the Endpage. With cron the queue would already have expired it at the 60-minute deadline; without a queue pass, the participant's visit does it.",
+      "key_points": [
+        "The survey is expired, not shown",
+        "The run continues to the next unit (the Endpage)"
+      ],
+      "misconception": "The participant can still fill in the survey, or is stuck on it.",
+      "cases": ["C17", "C43"],
+      "rules": ["R-SURVEY-3"]
+    },
+    {
+      "id": "shuffle-in-loop",
+      "question": "A Shuffle unit (2 groups) sits inside a daily SkipBackward loop. Does the participant keep the group from day 1, or get a new one every day? And how do I read the current day's group in R?",
+      "answer": "Every pass through the Shuffle is a new unit session and draws again, adding a new row to `shuffle`. To use the latest draw read `tail(shuffle$group, 1)`; to keep the first assignment, put the Shuffle before the loop (or read the first row).",
+      "key_points": [
+        "Each pass draws a new group (new row in shuffle)",
+        "Read the latest with tail(shuffle$group, 1); the first row is day 1's draw",
+        "To keep one group for the whole study, place the Shuffle outside the loop"
+      ],
+      "misconception": "The group is drawn once and kept for all loop passes.",
+      "cases": ["C20"],
+      "rules": ["R-SHUFFLE-1"]
+    },
+    {
+      "id": "cron-only-email",
+      "question": "Right after the intake survey I have an Email unit with 'cron_only' switched on, because I don't want emails while participants are active. Will a participant who completes the intake get this email later?",
+      "answer": "No. A cron_only Email reached by the participant's own request (completing the survey runs the following units in the same request) is skipped for good, not postponed. It is sent only when the background queue reaches it, e.g. after a Pause.",
+      "key_points": [
+        "The email is never sent for this participant (skipped, not deferred)",
+        "cron_only emails are sent only when reached by the background queue (e.g. after a Pause)"
+      ],
+      "misconception": "The email is postponed and sent by the cron job later.",
+      "cases": ["C34", "C42"],
+      "rules": ["R-EMAIL-1"]
+    },
+    {
+      "id": "email-no-recipient",
+      "question": "An Email unit follows the intake survey. Its recipient is the participant's email item, but that item is optional and some participants leave it empty. What happens to those participants?",
+      "answer": "With no recipient the Email cannot be queued: the participant is blocked at the Email unit with a generic message that the email could not be sent, and formr retries every 10 minutes without limit. They do not move on. Branch around the Email when there is no address.",
+      "key_points": [
+        "The participant is blocked/stuck at the Email unit (sees a generic message)",
+        "formr retries about every 10 minutes, indefinitely",
+        "Skip the Email when the address is missing"
+      ],
+      "misconception": "The Email is skipped and the participant continues.",
+      "cases": ["C35"],
+      "rules": ["R-EMAIL-2"]
+    },
+    {
+      "id": "email-does-not-block",
+      "question": "Does an Email unit wait until the email has actually been delivered before the participant continues to the next unit?",
+      "answer": "No. With the mail queue (the default) the Email unit enqueues the message and the run continues in the same request; delivery and any delivery failure happen later and never block the run.",
+      "key_points": [
+        "No: the email is queued and the run continues immediately",
+        "Delivery failures later do not block the participant"
+      ],
+      "misconception": "The participant waits until the email is delivered.",
+      "cases": ["C33"],
+      "rules": ["R-EMAIL-2"]
+    },
+    {
+      "id": "push-without-subscription",
+      "question": "A PushMessage unit sends the daily prompt, but some participants never allowed push notifications. Are they stuck at the PushMessage unit?",
+      "answer": "No. A PushMessage never blocks: for a participant without a subscription it records `no_subscription` and the run continues.",
+      "key_points": [
+        "Not stuck: the run continues",
+        "The result is recorded as no_subscription (nothing is sent)"
+      ],
+      "misconception": "The participant is blocked until they subscribe.",
+      "cases": ["C36"],
+      "rules": ["R-PUSH-1"]
+    },
+    {
+      "id": "external-return",
+      "question": "An External unit (api_end = 0) sends participants to a questionnaire on another platform, followed by an Endpage. The other platform links back to the formr run. When the participant follows that link, what do they see?",
+      "answer": "With api_end = 0 the External ends itself when it redirects and the position advances to the Endpage (its unit session is created but not executed yet). When the participant comes back, that visit executes the Endpage, so they see the final page and the run ends.",
+      "key_points": [
+        "The External ends when it redirects; the run has already advanced to the next unit",
+        "The return visit executes the next unit (here the Endpage is shown)"
+      ],
+      "misconception": "formr waits until the other platform reports completion.",
+      "cases": ["C21"],
+      "rules": ["R-EXT-1"]
+    },
+    {
+      "id": "external-api-end",
+      "question": "An External unit with api_end = 1 and expire_after = 0 redirects to another platform that is supposed to tell formr via the API when the participant finished. The other platform calls end_external. Does the participant move on?",
+      "answer": "With api_end = 1 and no expire_after, the External redirects and the position already advances, while the External's own unit session stays open. end_external only marks that External as ended; it does not move the participant anywhere.",
+      "key_points": [
+        "The position advances already at the redirect (expire_after = 0)",
+        "end_external marks the External as ended but does not move the participant on"
+      ],
+      "misconception": "end_external moves the participant to the next unit.",
+      "cases": ["C29"],
+      "rules": ["R-EXT-2", "R-API-4"]
+    },
+    {
+      "id": "esm-wait-loop",
+      "question": "My ESM loop: prompt survey at 40, SkipBackward at 50 back to a Wait at 20 ('wait until the next prompt', wait_minutes 60, body 60), where 60 is a self-report survey that participants can fill in between prompts, followed by a SkipBackward at 70 back to 20. A participant completes the prompt survey at 40. What happens?",
+      "answer": "Completing the prompt runs the SkipBackward to the Wait in the same participant request, before the Wait has elapsed, so the Wait jumps to its body at once: the participant is sent straight to the self-report survey. Completing that loops back to the Wait, which again jumps to the self-report, so they get self-reports over and over and no timed prompt unless they stop opening the app. Fix: put a short Pause before the Wait (and loop back to the Pause) so the queue reaches the Wait and it holds.",
+      "key_points": [
+        "The Wait does not hold: it is reached in the participant's own request and jumps to body (the self-report) at once",
+        "After the self-report, the loop returns to the Wait and the self-report opens again (repeatedly)",
+        "Fix: a short Pause before the Wait, and loop back to that Pause"
+      ],
+      "misconception": "The participant waits 60 minutes for the next prompt and can open the self-report in between.",
+      "cases": ["C40", "C47"],
+      "rules": ["R-WAIT-1", "R-WAIT-2"]
+    },
+    {
+      "id": "advance-on-wait",
+      "question": "In a test session, a participant is held at a Wait (reached by the queue, body 10, next unit at 30). I use the formr API `advance` action on the session (what formr-mcp's skip_wait does). Where does the session go: to the Wait's body (10) or to the next position (30)?",
+      "answer": "advance ends the Wait as `moved` and continues at the next position (30), not at the body. (A participant visit or the API `execute` action before the deadline would instead jump to the body.)",
+      "key_points": [
+        "advance goes to the next position (30), not to body",
+        "A visit or API execute before the deadline would jump to body instead"
+      ],
+      "misconception": "advance follows the Wait's body to position 10.",
+      "cases": ["C28", "C27"],
+      "rules": ["R-API-2", "R-API-3"]
+    },
+    {
+      "id": "move-to-position",
+      "question": "A participant is stuck in the middle of survey `day3` at position 40. I use the API's move_to_position to send them to the survey at position 50. Is `day3` marked as completed in the data, and is the survey at 50 started right away?",
+      "answer": "No to both. move_to_position ends the current unit as `manual_admin_push` without completing the survey (its results row is not marked ended), and it creates the unit session at 50 without executing it; it runs on the participant's next visit (or an API execute).",
+      "key_points": [
+        "day3 is not marked completed (ended as manual_admin_push, results row not ended)",
+        "The unit at 50 is created but not executed until the next visit or API execute"
+      ],
+      "misconception": "The survey at 40 counts as completed and position 50 runs immediately.",
+      "cases": ["C25", "C45"],
+      "rules": ["R-API-1"]
+    },
+    {
+      "id": "private-with-service-page",
+      "question": "My diary study is running. To pause it for a week I set the run to private (public = 0). The run has a service message page set up. What happens to participants who visit during that week, and after I reopen the run?",
+      "answer": "A participant who visits while the run is private is shown the service message page, and that page ends their run session (a defect in formr v1.15.0). After reopening they still see their current survey and can submit it, but the run never advances (blank page). Without a service message page they would get a 403 and resume normally. Never make a running study with a service message page private.",
+      "key_points": [
+        "Visiting while private shows the service message page, which ends the participant's run session",
+        "After reopening, submitting the survey does not advance the run (they are stuck)",
+        "Without a service message page they get a 403 and resume normally afterwards"
+      ],
+      "misconception": "Participants simply see the service message and continue normally once the run is public again.",
+      "cases": ["C23", "C24"],
+      "rules": ["R-ACCESS-1", "R-ACCESS-2"]
+    },
+    {
+      "id": "test-sessions-same-rules",
+      "question": "I tested my diary with a test session (testing = 1) and the Wait right after the diary survey jumped me straight back to the diary. Is that only a quirk of test sessions, so real participants will wait?",
+      "answer": "No. Test sessions follow the same execution rules; testing only adds debug output and separate metrics. Real participants who complete the survey also jump over the Wait to its body. Put a Pause before the Wait.",
+      "key_points": [
+        "Test sessions follow the same rules as real ones",
+        "Real participants will also jump over the Wait"
+      ],
+      "misconception": "Real participants will be held by the Wait; it is a test-mode shortcut.",
+      "cases": ["C38"],
+      "rules": ["R-CTX-2", "R-WAIT-1"]
+    },
+    {
+      "id": "email-after-endpage",
+      "question": "My run is: Survey at 10, Endpage at 20, Email at 30 (a thank-you email). Is the email sent when a participant finishes the survey?",
+      "answer": "No. The Endpage ends the participant's run session when it is shown, so nothing after it runs unless a skip jumps past it. Put the Email before the Endpage.",
+      "key_points": [
+        "Not sent: the Endpage ends the run session",
+        "Units after an Endpage are only reached by a skip that jumps there; move the Email before the Endpage"
+      ],
+      "misconception": "The email is sent after the Endpage is shown.",
+      "cases": ["C01", "C18"],
+      "rules": ["R-PAGE-1"]
+    },
+    {
+      "id": "paged-survey",
+      "question": "A survey is split into three pages with submit items, and a SkipForward after the survey checks an item from page 1. When is that skip evaluated: after page 1 or after page 3?",
+      "answer": "A paged survey stays the same unit session across its pages and completes only after the last page; the run moves on (and the skip is evaluated) after page 3.",
+      "key_points": [
+        "After the last page (page 3)",
+        "The survey stays the current unit across its pages"
+      ],
+      "misconception": "The skip is evaluated as soon as page 1 is submitted.",
+      "cases": ["C37"],
+      "rules": ["R-SURVEY-2"]
+    },
+    {
+      "id": "wait-visit-after-deadline",
+      "question": "A Wait (held by the queue, wait_minutes 60, body 10) is followed by a survey at 30. The participant opens the study link 2 hours later, before the queue has processed the Wait's deadline. Do they go to the body (10) or to 30?",
+      "answer": "To 30. Once the deadline has passed, the visit ends the Wait as elapsed and the run continues at the next position; the jump to body happens only for executions before the deadline.",
+      "key_points": [
+        "They continue at the next position (30)",
+        "The jump to body only happens before the Wait's deadline"
+      ],
+      "misconception": "Any participant visit to a Wait jumps to its body.",
+      "cases": ["C46", "C15"],
+      "rules": ["R-WAIT-2", "R-PAUSE-2"]
+    }
+  ]
+}

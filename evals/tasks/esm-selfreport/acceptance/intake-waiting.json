@@ -1,0 +1,7 @@
+{
+ "description": "after the intake the participant is on the waiting page, not in a survey. Fails if a Wait right after the intake jumps to the self-report (R-WAIT-1).",
+ "steps": [
+  {"answer": {"nickname": "Test"}},
+  {"expect": {"unit_type": "Pause", "text": "Next prompt soon"}}
+ ]
+}

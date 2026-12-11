@@ -1,0 +1,90 @@
+{
+ "description": "5000+ on all 5 days: the bonus counts once, from day 3",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Max"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 6000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 1: 60 points, total 60"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 7000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 2: 70 points, total 130"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 8000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 3: 80 points, total 310"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 9000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 4: 90 points, total 400"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 10000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 5: 100 points, total 500"
+   }
+  },
+  {
+   "expect": {
+    "text": "Well done, Max!"
+   }
+  },
+  {
+   "expect": {
+    "text": "Total: 500 points"
+   }
+  },
+  {
+   "expect": {
+    "text": "Streak bonus earned"
+   }
+  }
+ ]
+}

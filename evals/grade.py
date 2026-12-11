@@ -58,7 +58,10 @@ def main() -> None:
         finally:
             await client.aclose()
 
-    print(asyncio.run(go()))
+    out = asyncio.run(go())
+    print(out)
+    if "❌" in out:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

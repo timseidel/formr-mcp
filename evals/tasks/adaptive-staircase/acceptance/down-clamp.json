@@ -1,0 +1,97 @@
+{
+ "description": "too hard four times: level falls to 1, stays at 1, then steps up from 1",
+ "steps": [
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 3"
+   }
+  },
+  {
+   "answer": {
+    "rating": 3
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 2"
+   }
+  },
+  {
+   "answer": {
+    "rating": 3
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 1"
+   }
+  },
+  {
+   "answer": {
+    "rating": 3
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 1"
+   }
+  },
+  {
+   "answer": {
+    "rating": 3
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 1"
+   }
+  },
+  {
+   "answer": {
+    "rating": 1
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 2"
+   }
+  },
+  {
+   "answer": {
+    "rating": 2
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 2"
+   }
+  },
+  {
+   "answer": {
+    "rating": 2
+   }
+  },
+  {
+   "expect": {
+    "text": "Final level: 2"
+   }
+  },
+  {
+   "expect": {
+    "text": "Passes: 7"
+   }
+  },
+  {
+   "expect": {
+    "text": "Stable"
+   }
+  }
+ ]
+}

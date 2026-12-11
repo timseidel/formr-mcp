@@ -1,0 +1,65 @@
+# Mutation eval: static checks
+
+Corpus: 20 runs that work on the engine. R syntax check: on.
+
+- **Detection** (static mutants): 255/255 (100%)
+- **False alarms** (equivalent mutants with a new finding): 0/69
+- **Gap mutants** (real bugs no static check should see) that something flagged anyway: 0/38
+
+## Static mutants by operator
+
+| Operator | Detected | Expected finding | Missed in |
+|---|---|---|---|
+| count_without_comparison | 3/3 | R-SKIP-5 | - |
+| cron_off | 3/3 | R-QUEUE-1 | - |
+| cron_only_email_after_survey | 3/3 | R-EMAIL-1 | - |
+| dangling_if_true | 22/22 | dangling_target | - |
+| dotted_item_name | 30/30 | item_name | - |
+| drop_choices | 11/11 | missing_choices, undefined_choice_list | - |
+| duplicate_item_name | 22/22 | item_name | - |
+| eq_to_assign | 10/10 | assign_in_condition, r_syntax | - |
+| item_typo | 28/28 | missing_item | - |
+| loop_target_off_by_one | 7/7 | R-EXEC-3 | - |
+| number_without_range | 8/8 | number_no_range | - |
+| pause_to_wait | 2/2 | R-WAIT-1 | - |
+| remove_final_page | 20/20 | R-MOVE-2, dangling_target | - |
+| reserved_item_name | 16/16 | item_name | - |
+| survey_typo | 28/28 | missing_survey | - |
+| swap_last_two | 14/14 | R-MOVE-2, unreachable | - |
+| unbalanced_paren | 28/28 | r_syntax | - |
+
+### Extra findings on detected mutants
+
+Usually follow-on findings (a renamed item breaks the R that uses it).
+
+- `dangling_if_true` also gave `unreachable` (4×)
+- `dotted_item_name` also gave `missing_item` (17×)
+- `duplicate_item_name` also gave `missing_item` (8×)
+- `reserved_item_name` also gave `missing_item` (8×)
+
+## False alarms on equivalent changes
+
+None (69 equivalent mutants).
+
+## Gap mutants
+
+| Operator | Mutants | Flagged by something |
+|---|---|---|
+| bare_item_typo | 7 | 0 |
+| comparison_off_by_one | 6 | 0 |
+| drop_isTRUE | 3 | 0 |
+| first_row_instead_of_last | 7 | 0 |
+| loop_target_off_by_one | 4 | 0 |
+| more_shuffle_groups | 1 | 0 |
+| negated_comparison | 10 | 0 |
+
+## Findings on the clean runs
+
+These runs work on the engine: an error here is a false positive; check each warning.
+
+- **diary-14-days/reference.json**
+  - [warning] `R-SURVEY-3`: Survey 'evdiary' at position 40 is inside the timed loop 20-50 but has no start window (expire_invitation_after = 0): a participant who ignores one invitation stays at this survey and receives no further invitations (run
+- **esm-email-feedback/reference.json**
+  - [warning] `R-SURVEY-3`: Survey 'esmdiary' at position 40 is inside the timed loop 20-50 but has no start window (expire_invitation_after = 0): a participant who ignores one invitation stays at this survey and receives no further invitations (ru
+- **loop-state-snapshot/run.json**
+  - [warning] `R-SURVEY-3`: Survey 'diary' at position 40 is inside the timed loop 10-50 but has no start window (expire_invitation_after = 0): a participant who ignores one invitation stays at this survey and receives no further invitations (run-s

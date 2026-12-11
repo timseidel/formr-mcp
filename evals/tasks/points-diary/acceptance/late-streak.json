@@ -1,0 +1,90 @@
+{
+ "description": "streak on days 3-5: bonus counts from day 5, not earlier",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Ana"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 1000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 1: 10 points, total 10"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 2000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 2: 20 points, total 30"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 5000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 3: 50 points, total 80"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 6100
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 4: 60 points, total 140"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 9999
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 5: 90 points, total 330"
+   }
+  },
+  {
+   "expect": {
+    "text": "Well done, Ana!"
+   }
+  },
+  {
+   "expect": {
+    "text": "Total: 330 points"
+   }
+  },
+  {
+   "expect": {
+    "text": "Streak bonus earned"
+   }
+  }
+ ]
+}

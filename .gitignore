@@ -228,3 +228,9 @@ session_transscript.md
 
 improvement_materials.DS_Store
 .claude/settings.local.json
+
+# Behaviour eval runs (evals/behaviour.py)
+evals/behaviour/runs/
+
+# Build-task runs (evals/run_tasks.py)
+evals/task-runs/

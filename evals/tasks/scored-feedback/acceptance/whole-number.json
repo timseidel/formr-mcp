@@ -1,0 +1,28 @@
+{
+ "description": "a whole-number score is still shown with one decimal (2.0)",
+ "steps": [
+  {
+   "answer": {
+    "stress_1": 2,
+    "stress_2": 2,
+    "stress_3": 4,
+    "stress_4": 2,
+    "stress_5": 4,
+    "stress_6": 2,
+    "age": 61,
+    "support": 0
+   }
+  },
+  {
+   "expect": {
+    "ended": true,
+    "text": "Your stress score: 2.0"
+   }
+  },
+  {
+   "expect": {
+    "text": "Low stress"
+   }
+  }
+ ]
+}

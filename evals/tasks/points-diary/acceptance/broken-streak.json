@@ -1,0 +1,90 @@
+{
+ "description": "5000+ on 4 of 5 days but never 3 in a row: no bonus",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Lee"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 5000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 1: 50 points, total 50"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 8000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 2: 80 points, total 130"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 3000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 3: 30 points, total 160"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 6000
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 4: 60 points, total 220"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "steps": 5500
+   }
+  },
+  {
+   "expect": {
+    "text": "Day 5: 50 points, total 270"
+   }
+  },
+  {
+   "expect": {
+    "text": "Well done, Lee!"
+   }
+  },
+  {
+   "expect": {
+    "text": "Total: 270 points"
+   }
+  },
+  {
+   "expect": {
+    "text": "No streak bonus"
+   }
+  }
+ ]
+}

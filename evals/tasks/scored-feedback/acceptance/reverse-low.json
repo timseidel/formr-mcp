@@ -1,0 +1,28 @@
+{
+ "description": "reverse-coded items keep the score below the cut-off (3.2; unreversed it would be 3.8); no tips wanted, so tips_topic stays hidden",
+ "steps": [
+  {
+   "answer": {
+    "stress_1": 2,
+    "stress_2": 3,
+    "stress_3": 3,
+    "stress_4": 5,
+    "stress_5": 5,
+    "stress_6": 5,
+    "age": 27,
+    "support": 0
+   }
+  },
+  {
+   "expect": {
+    "ended": true,
+    "text": "Your stress score: 3.2"
+   }
+  },
+  {
+   "expect": {
+    "text": "Low stress"
+   }
+  }
+ ]
+}

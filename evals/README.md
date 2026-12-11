@@ -11,7 +11,29 @@ Compare conditions, for example:
 - agent + MCP without the skill;
 - agent with only the formr R package and the formr source (the baseline).
 
-## Running a task
+## Running tasks headless
+
+```bash
+uv run python evals/run_tasks.py --task practice-loop --model sonnet --model haiku --trials 3
+```
+
+Starts one `claude -p` agent per task × condition (`with`: skill + MCP from this repo;
+`without`: credentials only) × model × trial, each in its own folder under
+`task-runs/<stamp>/` (gitignored), then grades it and counts the sessions the agent left
+that count as real participants. Trials run in parallel against one server
+(`--env`, default the local sandbox in `../formr-evals/with/.env.localhost`), so the run
+name gets a per-trial suffix and the agent is told to prefix its survey names. The agents
+may use Bash and the formr tools without asking: point `--env` only at a test server.
+Results: `task-runs/<stamp>/report.md`; each trial folder keeps the transcript.
+
+Under parallel load the sandbox occasionally fails a request (a 500 from the API, or a
+database deadlock that makes formr skip a unit). Re-grade a failed trial
+(`grade.py <task> <run> --project <trial folder>`) before counting it against the agent.
+
+`check_reference.py <task>` uploads a task's reference solution as `ref-<task>` and grades
+it; `grade.py` exits non-zero when a scenario fails.
+
+## Running a task by hand
 
 1. Use a test server (the local sandbox, `formr_dev_docker`) and a fresh project folder
    with the toolkit installed (`SETUP.md`).
@@ -34,6 +56,17 @@ acceptance scenarios on formr v1.15 (local sandbox, 2026-12-05). Notes per task:
 - `diary-14-days`: the acceptance run gives no email address. A run whose Email unit has
   no recipient blocks forever (`no_recipient`), so solutions that don't handle the
   no-address case fail, which is intended. `skip_wait` steps over each day's Pause.
+- `esm-email-feedback`: needs `AGENTMAIL_INBOX` and a server that delivers email; the
+  local sandbox currently can't (its SMTP host doesn't resolve), so it is skipped there.
+- `adaptive-staircase`, `scored-feedback`, `points-diary`, `esm-selfreport` (added
+  2026-12-11): harder tasks on single-participant logic: state across loop passes, reverse
+  coding and NA handling, running totals with a once-only bonus, and an ESM loop whose
+  naive form (a Wait in the participant's path, run-semantics R-WAIT-1) never holds
+  participants. Each has a `known-wrong.json`: a plausible wrong solution that fails at
+  least one acceptance scenario.
+- `esm-selfreport` needs the server's session queue running and takes about 15 minutes
+  to grade: its scenarios `wait` 240 s for the queue to end the agent's Pause, so a
+  design whose Pause before the Wait is longer than about 3 minutes fails.
 - `two-condition-experiment`: one scenario can't see randomisation. After grading, run
   `pull_results` on the agent's run and check that both conditions occur and that only the
   treatment text mentions gratitude.
@@ -46,17 +79,53 @@ acceptance scenarios on formr v1.15 (local sandbox, 2026-12-05). Notes per task:
 - `acceptance/*.json`: scenario files (format: `skills/formr/references/testing.md`).
   Test behaviour, not structure: "a 16-year-old sees the not-eligible page", not "unit 20
   is a SkipForward".
+- `reference.json`: a solution that passes (`check_reference.py`), with survey names
+  prefixed so they can't clash on a shared server. `known-wrong.json` (optional): a
+  plausible wrong solution, with a `description`, that must fail a scenario.
 
 ## Behaviour questions
 
-A second, cheaper eval: questions about how formr behaves, answered with and without the
-toolkit. Check answers against an experiment in the sandbox, not against memory.
+A cheaper eval: does the agent know how formr behaves? `behaviour/questions.json` has
+questions written as a researcher would ask them ("my Wait right after the diary doesn't
+hold participants, why?"). Each one names the conformance cases that back its answer
+(website repo, `formr/spec/run-semantics.cases.json`, run on the engine) and lists the key
+points a correct answer must make and the tempting wrong answer.
 
-1. A diary run loops one survey with `SkipBackward`. After three iterations, how many rows
-   does that survey's results table have for the participant, and what does
-   `nrow(diary)` return inside the loop condition?
-2. A Pause with `relative_to` unset follows a survey the participant finished an hour ago.
-   When does it end?
-3. A `showif` references an item that is still `NA`. Is the item shown?
-4. A Branch condition returns `NA`. What happens to the session?
-5. An Email unit sits right after an Endpage. Is it sent?
+```bash
+uv run python evals/behaviour.py run --condition skill --condition none --model sonnet
+```
+
+Each answer comes from a fresh `claude -p` in an empty temporary folder: `skill` has the
+formr skill installed there (the question doesn't mention it, so the agent must pick it
+up), `none` has no tools, `web` has web search and fetch. User settings, plugins and MCP
+servers are not loaded. A judge model (`--judge`, default opus) grades each answer
+against the reference: correct, partial or wrong. Results go to `behaviour/runs/<stamp>/`
+(gitignored); a run folder can be resumed with `--out`. Needs the `claude` CLI logged in
+(`claude auth login`) or `ANTHROPIC_API_KEY`.
+
+Add a question only with an engine-backed answer: a conformance case, or a probe on the
+sandbox.
+
+## Mutation eval (static checks)
+
+```bash
+uv run python evals/mutations.py --out evals/mutations-report.md
+```
+
+Plants one known bug at a time into runs that work on the engine (the reference solutions
+here and the handbook's pattern runs, from `../website`) and checks that `analyze_run` or
+the upload validator reports it. Offline, about 30 s. Mutants come in three kinds:
+
+- **static**: bugs a check can see for certain (survey or item typo, `=` for `==`, dangling
+  `if_true`, Pause turned into a Wait after a survey, missing final Endpage, `nrow(x)`
+  as a condition, ...). Gives the detection rate.
+- **gap**: real bugs no static check should claim (off-by-one comparison, negated
+  condition, dropped `isTRUE()`, ...). They show what only scenarios catch, and
+  `--write-mutants DIR` writes them (with the others) as material for a repair eval.
+- **equivalent**: changes that are not bugs (consistent rename, shifted positions,
+  `isTRUE()` wrapper). Any new finding is a false alarm.
+
+The report also lists every finding on the clean runs, where an error is a false
+positive. Add your own runs with `--corpus 'glob'` (`--only-extra` to use only those);
+real study exports are the best false-positive test, but keep their reports out of the
+repo.

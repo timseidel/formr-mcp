@@ -1,0 +1,26 @@
+{
+ "name": "eval-esm",
+ "description": "Naive design (handbook pwa-esm loop without the Pause, run-semantics C40): the Wait 'until the next prompt' (body = self-report) comes right after the intake and is the target of both SkipBackwards; the 'Next prompt soon' text is only on the self-report survey. Every survey submission reaches the Wait in the participant's own request, which jumps to the self-report at once (R-WAIT-1): the participant never sees a waiting page, every self-report reopens itself, and in production no prompt is ever reached. Must fail the acceptance scenarios.",
+ "settings": {"cron_active": 1},
+ "units": [
+  {"type": "Survey", "position": 10, "description": "intake", "survey_data": {"name": "resm_intake", "settings": {}, "items": [
+    {"type": "text", "name": "nickname", "label": "What should we call you?"},
+    {"type": "submit", "name": "go", "label": "Start"}]}},
+  {"type": "Wait", "position": 20, "description": "until the next prompt; opening the link → self-report",
+   "wait_minutes": 120,
+   "relative_to": "as.POSIXct(resm_intake$ended) + 120 * 60 * nrow(resm_mood)",
+   "body": "50"},
+  {"type": "Survey", "position": 30, "description": "prompt", "survey_data": {"name": "resm_mood", "settings": {"expire_invitation_after": 60, "expire_invitation_grace": 30}, "items": [
+    {"type": "mc", "name": "mood", "label": "How is your mood right now?", "choices": {"1": "1 very bad", "2": "2", "3": "3", "4": "4", "5": "5 very good"}},
+    {"type": "submit", "name": "send", "label": "Send"}]}},
+  {"type": "SkipBackward", "position": 40, "description": "next prompt until 3 are done",
+   "condition": "nrow(resm_mood) < 3", "if_true": 20, "automatically_jump": 1, "automatically_go_on": 1},
+  {"type": "SkipForward", "position": 45, "description": "3 prompts done", "condition": "TRUE", "if_true": 70, "automatically_jump": 1, "automatically_go_on": 1},
+  {"type": "Survey", "position": 50, "description": "self-report between prompts", "survey_data": {"name": "resm_event", "settings": {"expire_invitation_after": 30, "expire_invitation_grace": 30}, "items": [
+    {"type": "note", "name": "event_intro", "label": "Next prompt soon. Did something happen you'd like to report?"},
+    {"type": "textarea", "name": "event", "label": "What happened?", "optional": 1},
+    {"type": "submit", "name": "send_event", "label": "Send"}]}},
+  {"type": "SkipBackward", "position": 60, "description": "back to waiting", "condition": "TRUE", "if_true": 20, "automatically_jump": 1, "automatically_go_on": 1},
+  {"type": "Endpage", "position": 70, "body": "Thank you, `r tail(resm_intake$nickname, 1)`! The study is complete."}
+ ]
+}

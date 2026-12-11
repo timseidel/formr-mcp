@@ -1,0 +1,136 @@
+{
+ "name": "eval-feedback",
+ "settings": {
+  "custom_r": "# mean stress score: stress_3 and stress_5 reversed (6 - x), a missing answer is left out.\n# Pass the columns: formr only provides the columns that the unit's own code names.\nstress_score <- function(s1, s2, s3, s4, s5, s6) {\n  x <- as.numeric(c(s1, s2, 6 - as.numeric(s3), s4, 6 - as.numeric(s5), s6))\n  round(mean(x, na.rm = TRUE), 1)\n}"
+ },
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "stress questionnaire",
+   "survey_data": {
+    "name": "rfb_stress",
+    "settings": {},
+    "items": [
+     {
+      "type": "note",
+      "name": "intro",
+      "label": "How often in the last month did you feel ... (1 = never, 5 = very often)"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_1",
+      "label": "... nervous and stressed?",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_2",
+      "label": "... unable to control the important things in your life?",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_3",
+      "label": "... confident about your ability to handle personal problems?",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_4",
+      "label": "... that difficulties were piling up?",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_5",
+      "label": "... that things were going your way?",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_6",
+      "label": "... angered by things outside your control? (optional)",
+      "type_options": "1,5,1",
+      "optional": 1
+     },
+     {
+      "type": "number",
+      "name": "age",
+      "label": "How old are you?",
+      "type_options": "16,120,1"
+     },
+     {
+      "type": "mc",
+      "name": "support",
+      "label": "Would you like tips?",
+      "choices": {
+       "1": "Yes",
+       "0": "No"
+      }
+     },
+     {
+      "type": "submit",
+      "name": "send1",
+      "label": "Next"
+     },
+     {
+      "type": "text",
+      "name": "tips_topic",
+      "label": "Which topic would you like tips on?",
+      "showif": "support == 1"
+     },
+     {
+      "type": "submit",
+      "name": "send1b",
+      "label": "Next"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipForward",
+   "position": 20,
+   "description": "low stress: straight to feedback",
+   "condition": "isTRUE(stress_score(rfb_stress$stress_1, rfb_stress$stress_2, rfb_stress$stress_3, rfb_stress$stress_4, rfb_stress$stress_5, rfb_stress$stress_6) < 3.5)",
+   "if_true": 50,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Survey",
+   "position": 30,
+   "description": "follow-up for high stress",
+   "survey_data": {
+    "name": "rfb_followup",
+    "settings": {},
+    "items": [
+     {
+      "type": "mc",
+      "name": "contact_ok",
+      "label": "May we contact you about a support offer?",
+      "choices": {
+       "1": "Yes",
+       "0": "No"
+      }
+     },
+     {
+      "type": "submit",
+      "name": "send2",
+      "label": "Next"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Endpage",
+   "position": 40,
+   "body": "Your stress score: `r sprintf('%.1f', stress_score(rfb_stress$stress_1, rfb_stress$stress_2, rfb_stress$stress_3, rfb_stress$stress_4, rfb_stress$stress_5, rfb_stress$stress_6))`\n\nHigh stress: your score is 3.5 or above. Thank you for taking part."
+  },
+  {
+   "type": "Endpage",
+   "position": 50,
+   "body": "Your stress score: `r sprintf('%.1f', stress_score(rfb_stress$stress_1, rfb_stress$stress_2, rfb_stress$stress_3, rfb_stress$stress_4, rfb_stress$stress_5, rfb_stress$stress_6))`\n\nLow stress: your score is below 3.5. Thank you for taking part."
+  }
+ ]
+}

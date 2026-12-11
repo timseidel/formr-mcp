@@ -1,0 +1,86 @@
+{
+ "description": "too easy three times: level rises to 5, stays at 5, then steps down from 5",
+ "steps": [
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 3"
+   }
+  },
+  {
+   "answer": {
+    "rating": 1
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 4"
+   }
+  },
+  {
+   "answer": {
+    "rating": 1
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 5"
+   }
+  },
+  {
+   "answer": {
+    "rating": 1
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 5"
+   }
+  },
+  {
+   "answer": {
+    "rating": 3
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 4"
+   }
+  },
+  {
+   "answer": {
+    "rating": 2
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Level 4"
+   }
+  },
+  {
+   "answer": {
+    "rating": 2
+   }
+  },
+  {
+   "expect": {
+    "text": "Final level: 4"
+   }
+  },
+  {
+   "expect": {
+    "text": "Passes: 6"
+   }
+  },
+  {
+   "expect": {
+    "text": "Stable"
+   }
+  }
+ ]
+}

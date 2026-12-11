@@ -1,0 +1,43 @@
+{
+ "description": "a score of exactly 3.5 counts as high stress",
+ "steps": [
+  {
+   "answer": {
+    "stress_1": 4,
+    "stress_2": 3,
+    "stress_3": 3,
+    "stress_4": 4,
+    "stress_5": 3,
+    "stress_6": 4,
+    "age": 22,
+    "support": 1
+   }
+  },
+  {
+   "answer": {
+    "tips_topic": "time management"
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey"
+   }
+  },
+  {
+   "answer": {
+    "contact_ok": 1
+   }
+  },
+  {
+   "expect": {
+    "ended": true,
+    "text": "Your stress score: 3.5"
+   }
+  },
+  {
+   "expect": {
+    "text": "High stress"
+   }
+  }
+ ]
+}

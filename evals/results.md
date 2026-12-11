@@ -60,3 +60,23 @@ filter lags, so subjects are matched locally; links are in the HTML part.
 - Fix the setup confound: approve the project `.mcp.json` before a run and make sure no
   other formr-mcp server is visible (see the "with" folder in `formr-evals/`).
 - Repeat each cell several times; one run per cell is an anecdote.
+
+## Mutation eval (2026-12-11)
+
+`evals/mutations.py`, report in `mutations-report.md`. Public corpus (20 runs): 255/255
+static mutants detected, 0/69 false alarms on equivalent changes. A local corpus of 23 real
+study exports (not in the repo) gave 262/262 and 0/64 after fixing what its first run found:
+
+- a reference like `diar$ended` to a misspelled survey went unreported (system columns were
+  skipped before the survey name was checked);
+- `missing_survey` errors when a structure has Survey units without embedded `survey_data`
+  (formr can't be asked which names those are, so unknown names are no longer reported);
+- the `=`-instead-of-`==` warning missed multi-statement conditions (`em <- ...;
+  length(em) = 0`) and flagged a named argument written as `name  = value`; it now looks at
+  parenthesis depth;
+- the upload validator rejected `range_ticks` and `rating_button` items without choices
+  (formr generates their choices from `type_options`) and an `if_true` of `""` (formr's own
+  export writes that for an unset target).
+
+All 38 gap mutants (real bugs such as off-by-one comparisons or negated conditions) pass
+the static checks unnoticed, as expected: scenarios are the only guard there.

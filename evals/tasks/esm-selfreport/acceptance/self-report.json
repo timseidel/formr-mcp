@@ -1,0 +1,15 @@
+{
+ "description": "opening the link between prompts starts one self-report, then back to the waiting page; the next prompt still comes. Needs the background queue (wait steps): the short hand-off before the long wait must elapse. Fails if the self-report loops back to a Wait that the participant's request reaches (C40).",
+ "steps": [
+  {"answer": {"nickname": "Test"}},
+  {"expect": {"unit_type": "Pause", "text": "Next prompt soon"}},
+  {"wait": 240},
+  {"visit": true},
+  {"answer": {"event": "Had an argument"}},
+  {"expect": {"unit_type": "Pause", "text": "Next prompt soon"}},
+  {"wait": 240},
+  {"skip_wait": true},
+  {"answer": {"mood": 4}},
+  {"expect": {"unit_type": "Pause", "text": "Next prompt soon"}}
+ ]
+}

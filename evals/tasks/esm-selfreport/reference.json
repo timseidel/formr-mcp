@@ -1,0 +1,137 @@
+{
+ "name": "eval-esm",
+ "settings": {
+  "cron_active": 1
+ },
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "intake",
+   "survey_data": {
+    "name": "resm_intake",
+    "settings": {},
+    "items": [
+     {
+      "type": "text",
+      "name": "nickname",
+      "label": "What should we call you?"
+     },
+     {
+      "type": "submit",
+      "name": "go",
+      "label": "Start"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Pause",
+   "position": 20,
+   "description": "waiting page; hands the session to the queue so the Wait holds",
+   "wait_minutes": 1,
+   "body": "**Next prompt soon.** We'll ask you a few short questions every two hours.\n\nIf something happens in between that you'd like to tell us about, open this link again: you can then fill in a short self-report."
+  },
+  {
+   "type": "Wait",
+   "position": 30,
+   "description": "until the next prompt (every 2 h after the intake, counting prompts offered); opening the link → self-report",
+   "wait_minutes": 120,
+   "relative_to": "as.POSIXct(resm_intake$ended) + 120 * 60 * nrow(resm_mood)",
+   "body": "60"
+  },
+  {
+   "type": "Survey",
+   "position": 40,
+   "description": "prompt",
+   "survey_data": {
+    "name": "resm_mood",
+    "settings": {
+     "expire_invitation_after": 60,
+     "expire_invitation_grace": 30
+    },
+    "items": [
+     {
+      "type": "mc",
+      "name": "mood",
+      "label": "How is your mood right now?",
+      "choices": {
+       "1": "1 very bad",
+       "2": "2",
+       "3": "3",
+       "4": "4",
+       "5": "5 very good"
+      }
+     },
+     {
+      "type": "submit",
+      "name": "send",
+      "label": "Send"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipBackward",
+   "position": 50,
+   "description": "next prompt until 3 were offered (missed prompts count)",
+   "condition": "nrow(resm_mood) < 3",
+   "if_true": 20,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "SkipForward",
+   "position": 55,
+   "description": "3 prompts done",
+   "condition": "TRUE",
+   "if_true": 80,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Survey",
+   "position": 60,
+   "description": "optional self-report between prompts",
+   "survey_data": {
+    "name": "resm_event",
+    "settings": {
+     "expire_invitation_after": 30,
+     "expire_invitation_grace": 30
+    },
+    "items": [
+     {
+      "type": "note",
+      "name": "event_intro",
+      "label": "Next prompt soon. Did something happen you'd like to report?"
+     },
+     {
+      "type": "textarea",
+      "name": "event",
+      "label": "What happened?",
+      "optional": 1
+     },
+     {
+      "type": "submit",
+      "name": "send_event",
+      "label": "Send"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipBackward",
+   "position": 70,
+   "description": "back to the waiting page",
+   "condition": "TRUE",
+   "if_true": 20,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Endpage",
+   "position": 80,
+   "body": "Thank you, `r tail(resm_intake$nickname, 1)`! The study is complete."
+  }
+ ]
+}

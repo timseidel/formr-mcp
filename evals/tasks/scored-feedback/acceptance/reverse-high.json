@@ -1,0 +1,43 @@
+{
+ "description": "reverse-coded items push the score over the cut-off (4.2; unreversed it would be 3.2); tips topic is shown and answered",
+ "steps": [
+  {
+   "answer": {
+    "stress_1": 4,
+    "stress_2": 5,
+    "stress_3": 1,
+    "stress_4": 4,
+    "stress_5": 2,
+    "stress_6": 3,
+    "age": 34,
+    "support": 1
+   }
+  },
+  {
+   "answer": {
+    "tips_topic": "sleep"
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey"
+   }
+  },
+  {
+   "answer": {
+    "contact_ok": 1
+   }
+  },
+  {
+   "expect": {
+    "ended": true,
+    "text": "Your stress score: 4.2"
+   }
+  },
+  {
+   "expect": {
+    "text": "High stress"
+   }
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{"name": "eval-staircase",
+ "description": "Computes the level as 3 + (number of 'too easy') - (number of 'too hard') and clamps only the result to 1..5, instead of clamping after every step. Looks right until the level hits a bound and then reverses: after 'too easy' x3 the shown level is 5 (clamped from 6), but one 'too hard' then still shows 5 instead of 4. Caught by up-clamp and down-clamp.",
+ "settings": {}, "units": [
+ {"type": "Survey", "position": 10, "description": "one pass of the staircase", "survey_data": {"name": "rstair_pass", "settings": {}, "items": [
+   {"type": "note", "name": "level_note", "label": "`r x <- na.omit(as.numeric(rstair_pass$rating))`### Level `r min(5, max(1, 3 + sum(x == 1) - sum(x == 3)))`"},
+   {"type": "mc", "name": "rating", "label": "How difficult was this level?", "choices": {"1": "too easy", "2": "just right", "3": "too hard"}},
+   {"type": "submit", "name": "send", "label": "Next"}]}},
+ {"type": "SkipBackward", "position": 20, "description": "next pass unless two 'just right' in a row or 8 passes",
+  "condition": "x <- na.omit(as.numeric(rstair_pass$rating))\nstable <- length(x) >= 2 && all(tail(x, 2) == 2)\n!stable && length(x) < 8",
+  "if_true": 10, "automatically_jump": 1, "automatically_go_on": 1},
+ {"type": "Endpage", "position": 30, "body": "`r x <- na.omit(as.numeric(rstair_pass$rating))`Final level: `r min(5, max(1, 3 + sum(x == 1) - sum(x == 3)))`\n\nPasses: `r length(x)`\n\n`r if (length(x) >= 2 && all(tail(x, 2) == 2)) 'Stable' else 'Limit reached'`"}]}
