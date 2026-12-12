@@ -70,7 +70,7 @@ def prepare(folder: Path, condition: str, env_file: Path) -> None:
 
 def task_prompt(task: str, run: str, prefix: str) -> str:
     text = (TASKS / task / "prompt.md").read_text(encoding="utf-8").strip()
-    text, n = re.subn(r"run name `[^`]+`", f"run name `{run}`", text, count=1)
+    text, n = re.subn(r"run name\s+`[^`]+`", f"run name `{run}`", text, count=1)
     if not n:
         raise SystemExit(f"{task}/prompt.md names no run (`run name \\`...\\``)")
     return (f"{text}\n\nOther studies on this server use the same survey names, so start the "
@@ -181,8 +181,10 @@ def one(stamp_dir: Path, task: str, condition: str, model: str, trial: int, env_
     key = f"{task}-{condition}-{model}-{trial}"
     folder = stamp_dir / key
     short = "".join(w[0] for w in task.split("-"))
-    run = f"ev-{short}-{condition[0]}{re.sub(r'[^a-z0-9]', '', model)[:6]}{trial}-{tag}"
-    prefix = f"{short}{condition[0]}{re.sub(r'[^a-z0-9]', '', model)[:2]}{trial}{tag}"
+    # One letter per condition: with and without trials must never share a run or surveys.
+    c = {"with": "w", "without": "o"}[condition]
+    run = f"ev-{short}-{c}{re.sub(r'[^a-z0-9]', '', model)[:6]}{trial}-{tag}"
+    prefix = f"{short}{c}{re.sub(r'[^a-z0-9]', '', model)[:2]}{trial}{tag}"
     prepare(folder, condition, env_file)
     setup_real = setup(task, run, prefix, folder)
     agent = run_agent(folder, task_prompt(task, run, prefix), model, condition, timeout)
