@@ -21,8 +21,10 @@ Steps (one key each, run in order):
   skip_wait: true               advance past Pause/Wait units (time-based) until something else
   wait:     <seconds>           pause the scenario (max 300), e.g. to stay under formr's
                                 per-recipient email rate limit between "days"
-  expect:   {position, unit_type, ended, text}
-                                check the session; `text` must appear on the page
+  expect:   {position, unit_type, ended, text, no_text}
+                                check the session; `text` must appear on the page and
+                                `no_text` must not (visible text: items hidden by showif
+                                and test sessions' hidden debug output don't count)
   expect_email: {to, subject, body, within}
                                 wait (default 180 s) for an email to `to` that arrived
                                 since the scenario started, with `subject` in its subject
@@ -122,13 +124,47 @@ class _SurveyForm(HTMLParser):
                 self._in = False
 
 
+_DIV_TAG_RE = re.compile(r"(?is)<(/?)div\b([^>]*)>")
+_CLASS_RE = re.compile(r"""(?is)\bclass=["']([^"']*)["']""")
+
+
+def _invisible(attrs: str) -> bool:
+    """A div a participant doesn't see on load: formr's hidden OpenCPU debugger alerts in
+    test sessions (print_hidden_opencpu_debug_message, they hold the units' R/Rmd source)
+    and items hidden by their showif."""
+    m = _CLASS_RE.search(attrs)
+    classes = m.group(1).split() if m else []
+    return "hidden_debug_message" in classes or ("hidden" in classes and "data-showif" in attrs)
+
+
+def _visible_html(html: str) -> str:
+    """The page without divs a participant doesn't see (_invisible)."""
+    out, pos, skip_depth, depth = [], 0, 0, 0
+    for tag in _DIV_TAG_RE.finditer(html):
+        closing = bool(tag.group(1))
+        if skip_depth:
+            depth += -1 if closing else 1
+            if depth == 0:
+                pos, skip_depth = tag.end(), 0
+            continue
+        if not closing and _invisible(tag.group(2)):
+            out.append(html[pos:tag.start()])
+            skip_depth, depth = 1, 1
+    if not skip_depth:
+        out.append(html[pos:])
+    return "".join(out)
+
+
 def _page_text(html: str) -> str:
+    html = _visible_html(html)
     html = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html)
     return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html))).strip()
 
 
 def _errors(html: str) -> str:
-    alerts = re.findall(r'(?is)<div[^>]*class="[^"]*alert-danger[^"]*"[^>]*>(.*?)</div>', html)
+    # formr's Site::alert writes class='alert alert-danger' (single quotes)
+    alerts = re.findall(r"""(?is)<div[^>]*class=["'][^"']*alert-danger[^"']*["'][^>]*>(.*?)</div>""",
+                        _visible_html(html))
     return " | ".join(_page_text(a) for a in alerts if _page_text(a))
 
 
@@ -225,7 +261,8 @@ async def run_scenario(client: FormrClient, run: str, scenario: dict,
                     page = await visit()
                     st = await _state(client, run, code)
                     n += 1
-                log.append(f"{i}. skip_wait ({n} skipped) → {st}")
+                note = "" if n else f" (nothing to skip: the session is at a {st['unit_type']}, not a Pause/Wait)"
+                log.append(f"{i}. skip_wait ({n} skipped){note} → {st}")
             elif kind in ("execute", "advance"):
                 await client.session_action(run, code, kind)
                 page = await visit()
@@ -305,12 +342,16 @@ async def run_scenario(client: FormrClient, run: str, scenario: dict,
                     at = next((u.get("type") for u in units if u.get("position") == st.get("position")), None)
                     st["unit_type"] = "Page" if at in ("Page", "Endpage") else None
                 bad = [f"{k}: expected {v!r}, got {st.get(k)!r}"
-                       for k, v in want.items() if k != "text" and st.get(k) != v]
-                if "text" in arg:
+                       for k, v in want.items() if k not in ("text", "no_text") and st.get(k) != v]
+                if "text" in arg or "no_text" in arg:
                     page = await visit()
-                    if arg["text"].lower() not in _page_text(page).lower():
-                        bad.append(f"text {arg['text']!r} not on page "
-                                   f"(page starts: {_page_text(page)[:120]!r})")
+                    shown = _page_text(page)
+                    if "text" in arg and arg["text"].lower() not in shown.lower():
+                        bad.append(f"text {arg['text']!r} not on page (page starts: {shown[:160]!r})")
+                    if "no_text" in arg and arg["no_text"].lower() in shown.lower():
+                        at = shown.lower().index(arg["no_text"].lower())
+                        bad.append(f"text {arg['no_text']!r} is on the page: "
+                                   f"{shown[max(0, at - 60):at + len(arg['no_text']) + 60]!r}")
                 if bad:
                     ok = False
                     log.append(f"{i}. expect FAILED: " + "; ".join(bad))

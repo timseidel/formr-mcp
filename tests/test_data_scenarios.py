@@ -222,3 +222,27 @@ class TestExpectEmail:
         monkeypatch.delenv("AGENTMAIL_API_KEY", raising=False)
         ok, msg = asyncio.run(scenarios._wait_for_email({"to": "a@b.c"}, dt.datetime.now(dt.timezone.utc)))
         assert not ok and "AGENTMAIL_API_KEY" in msg
+
+
+def test_page_text_skips_hidden_debug_messages():
+    # test sessions carry hidden OpenCPU debugger alerts with the unit's Rmd source
+    html = ("<div class='alert alert-info hidden_debug_message hidden'><div>2026-12-12: OpenCPU debugger</div>"
+            "<textarea>Low stress: your score is below 3.5</textarea></div>"
+            '<div class="main"><p>High stress: your score is 3.5 or above.</p></div>')
+    text = scenarios._page_text(html)
+    assert text == "High stress: your score is 3.5 or above."
+    assert "Low stress" not in text
+
+
+def test_errors_reads_formr_alerts():
+    html = ("<div class='alert alert-danger'><i class='fa fa-bolt'></i> &nbsp;"
+            '<button type="button" class="close">&times;</button>You missed 1 required item.</div>')
+    assert "You missed 1 required item." in scenarios._errors(html)
+
+
+def test_page_text_skips_showif_hidden_items():
+    html = ('<div class="form-group item-tips hidden" data-showif="support == 1"><label>Which topic?</label>'
+            '<div><input name="tips"></div></div><div class="form-group"><label>Your age</label></div>')
+    assert scenarios._page_text(html) == "Your age"
+    # shown (no hidden class): counts
+    assert "Which topic?" in scenarios._page_text(html.replace(" hidden", ""))
