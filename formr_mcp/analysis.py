@@ -770,7 +770,8 @@ def _check_run_semantics(structure: dict) -> list[dict]:
                             warn("R-SURVEY-3", f"Survey '{sname}' at position {b['position']} is inside the timed "
                                  f"loop {target}-{p} but has no start window (expire_invitation_after = 0): "
                                  f"a participant who ignores one invitation stays at this survey and receives no "
-                                 f"further invitations", f"Survey '{sname}' at position {b['position']}")
+                                 f"further invitations. Fine if every entry must be completed before the next; "
+                                 f"otherwise set expire_invitation_after so a missed entry expires", f"Survey '{sname}' at position {b['position']}")
                         elif y == 0 and z == 0:
                             warn("R-SURVEY-3", f"Survey '{sname}' at position {b['position']} in the timed loop "
                                  f"{target}-{p} has a start window but neither a grace period nor an inactivity "
@@ -809,7 +810,123 @@ def _check_run_semantics(structure: dict) -> list[dict]:
             warn("R-QUEUE-1", f"cron is disabled for this run, but it has Pause/Wait units at {timed}: they end "
                  f"only when the participant opens the link again", "Run settings")
 
+    # A custom_r function given a whole survey reads columns the unit's code never names,
+    # and formr provides only the columns named in the unit's own code.
+    if isinstance(settings, dict):
+        findings.extend(_check_custom_r_survey_args(units, _text(settings.get("custom_r")), warn))
+
     return findings
+
+
+_FUNCTION_DEF_RE = re.compile(r"\b([A-Za-z.][\w.]*)\s*(?:<-|=)\s*function\s*\(")
+_BRACKET_COLUMN_RE = re.compile(r"\[\[\s*[\"'](\w+)[\"']\s*\]\]")
+
+
+def _matching(text: str, start: int, open_ch: str, close_ch: str) -> int:
+    """Index of the bracket closing the one at text[start], or len(text)."""
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] == open_ch:
+            depth += 1
+        elif text[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text)
+
+
+def _split_args(text: str) -> list[str]:
+    args, depth, cur = [], 0, ""
+    for ch in text:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            args.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        args.append(cur.strip())
+    return args
+
+
+def _custom_r_functions(custom_r: str) -> dict[str, list[tuple[str, set[str]]]]:
+    """custom_r function name → [(parameter, columns the body reads from it via $ or [[ ]])]."""
+    code = _STRING_OR_COMMENT_RE.sub(lambda m: m.group(0) if m.group(0)[0] in "\"'" else " ", custom_r)
+    functions: dict[str, list[tuple[str, set[str]]]] = {}
+    for m in _FUNCTION_DEF_RE.finditer(code):
+        open_paren = m.end() - 1
+        close_paren = _matching(code, open_paren, "(", ")")
+        params = [a.split("=")[0].strip() for a in _split_args(code[open_paren + 1:close_paren])]
+        rest = code[close_paren + 1:]
+        stripped = rest.lstrip()
+        if stripped.startswith("{"):
+            start = len(rest) - len(stripped)
+            body = rest[start:_matching(rest, start, "{", "}") + 1]
+        else:
+            body = rest.split("\n", 1)[0]
+        cols = []
+        for p in params:
+            found = {c for name, c in _DOLLAR_RE.findall(body) if name == p}
+            found |= set(re.findall(rf"\b{re.escape(p)}\s*{_BRACKET_COLUMN_RE.pattern}", body))
+            cols.append((p, found))
+        functions[m.group(1)] = cols
+    return functions
+
+
+def _scale_stem(name: str) -> str:
+    """formr's scale stem of an item name (getRunDataNeeded): stress_3R → stress, unless shorter than 3."""
+    base = re.sub(r"_?[0-9]{1,3}R?$", "", name, flags=re.IGNORECASE)
+    return base if len(base) >= 3 else name
+
+
+def _check_custom_r_survey_args(units: list[dict], custom_r: str, warn) -> list[dict]:
+    if not custom_r.strip():
+        return []
+    functions = {f: ps for f, ps in _custom_r_functions(custom_r).items() if any(c for _, c in ps)}
+    surveys = {u["survey_data"]["name"]: {i.get("name") for i in u["survey_data"].get("items", [])
+                                         if isinstance(i, dict)}
+               for u in units if u.get("type") == "Survey" and isinstance(u.get("survey_data"), dict)
+               and u["survey_data"].get("name")}
+    if not functions or not surveys:
+        return []
+    found: list[dict] = []
+
+    def collect(rule: str, message: str, location: str, severity: str = "warning") -> None:
+        found.append({"severity": severity, "message": f"{message} (run-semantics {rule})", "location": location})
+
+    for u in units:
+        code = "\n".join(_text(u.get(k)) for k in ("condition", "relative_to", "body", "subject", "address")
+                         if u.get("type") != "Wait" or k != "body")
+        if not code.strip():
+            continue
+        words = set(re.findall(r"\w+", code))
+        reported = set()
+        for fname, params in functions.items():
+            for m in re.finditer(rf"(?<![\w.$]){re.escape(fname)}\s*\(", code):
+                args = _split_args(code[m.end():_matching(code, m.end() - 1, "(", ")")])
+                for i, arg in enumerate(args):
+                    if "=" in arg and not arg.startswith("=") and "==" not in arg:
+                        pname, arg = (s.strip() for s in arg.split("=", 1))
+                        cols = next((c for p, c in params if p == pname), set())
+                    else:
+                        cols = params[i][1] if i < len(params) else set()
+                    if arg not in surveys:
+                        continue
+                    # formr also provides an item when its scale stem (stress for stress_1) is named.
+                    missing = sorted(c for c in cols if c in surveys[arg] and c not in words
+                                     and _scale_stem(c) not in words)
+                    if missing and (fname, arg) not in reported:
+                        reported.add((fname, arg))
+                        shown = ", ".join(missing[:4]) + (", …" if len(missing) > 4 else "")
+                        collect("R-DATA-1", f"{u.get('type')} at position {u['position']} passes the whole survey "
+                                f"'{arg}' to the custom_r function {fname}(), which reads {shown}: formr provides "
+                                f"only the columns named in this unit's own code, so those columns are missing. "
+                                f"Name them here, e.g. pass {arg}$<item> values as arguments",
+                                f"{u.get('type')} at position {u['position']}")
+    return found
 
 
 # ── Main analysis function ───────────────────────────────────────────

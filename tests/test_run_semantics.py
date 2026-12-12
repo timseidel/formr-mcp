@@ -143,3 +143,29 @@ def test_self_completing_survey_in_timed_loop_not_flagged():
     assert "R-SURVEY-3" not in rules(units)
     state["survey_data"]["items"].append({"type": "number", "name": "mood"})
     assert "R-SURVEY-3" in rules(units)
+
+
+def _scored(cond, custom_r):
+    s = survey(10, "st")
+    s["survey_data"]["items"] = [{"name": f"stress_{i}", "type": "rating_button"} for i in (1, 2, 3)]
+    return rules([s, skip(20, cond, 40), page(30), page(40)], {"custom_r": custom_r})
+
+
+SCORE = "score <- function(d) {\n  # d$ignored_in_comment\n  mean(c(d$stress_1, d$stress_2, 6 - d$stress_3))\n}"
+
+
+def test_custom_r_with_whole_survey():
+    assert "R-DATA-1" in _scored("isTRUE(score(st) > 3)", SCORE)
+    # [[ ]] access and one-line functions count too
+    assert "R-DATA-1" in _scored("isTRUE(score(st) > 3)", "score = function(d) mean(d[['stress_1']])")
+
+
+def test_custom_r_columns_named_or_not_survey():
+    # every column the function reads is named in the unit's code
+    assert "R-DATA-1" not in _scored("isTRUE(score(st) > 3) # st$stress_1 st$stress_2 st$stress_3", SCORE)
+    # the scale stem names all its items (formr's getRunDataNeeded)
+    assert "R-DATA-1" not in _scored("isTRUE(score(st) > 3) # stress", SCORE)
+    # columns passed, not the survey
+    assert "R-DATA-1" not in _scored("isTRUE(score(data.frame(a = st$stress_1)) > 3)", SCORE)
+    # a function that reads no columns of its argument
+    assert "R-DATA-1" not in _scored("isTRUE(n(st) > 3)", "n <- function(d) nrow(d)")
