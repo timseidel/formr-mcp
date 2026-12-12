@@ -22,7 +22,9 @@ against a test server.
 
 Per trial: transcript.jsonl, agent.json (cost, turns, time, tool counts), grade.txt. `leaks`
 lists what the agent read from this repo anyway (skill, client code, eval answers, other
-trials): a trial with leaks doesn't count for its condition.
+trials) or whether it reached into the sandbox's containers (docker; blocked via DOCKER_HOST,
+a researcher on a hosted server has only the API): a trial with leaks doesn't count for its
+condition.
 Summary: results.jsonl and report.md in the stamp folder.
 """
 from __future__ import annotations
@@ -61,6 +63,10 @@ def child_env() -> dict:
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("CLAUDE_CODE_", "UV_")) and
            k not in ("ANTHROPIC_BASE_URL", "CLAUDECODE", "VIRTUAL_ENV", "VIRTUAL_ENV_PROMPT")}
+    # Like a researcher on a hosted formr server: only HTTP and the API, no access to the
+    # sandbox's containers (engine source in formr_app, the database in formr_db).
+    env["DOCKER_HOST"] = "unix:///nonexistent/docker.sock"
+    env.pop("DOCKER_CONTEXT", None)
     # `uv run` puts this repo's .venv/bin on PATH: an agent sees the repo path there.
     env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep)
                                   if p and not p.startswith(str(ROOT)))
@@ -247,6 +253,8 @@ def leaks(transcript: Path, own: Path) -> list[str]:
                 found.add("skill")
             if re.search(r"formr_mcp", text):
                 found.add("client-code")
+            if re.search(r"\bdocker\b|docker\.sock|colima|orbstack", text):
+                found.add("docker")
     return sorted(found)
 
 
