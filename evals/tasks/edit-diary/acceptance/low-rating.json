@@ -1,0 +1,66 @@
+{
+ "description": "rating 2: results page apologises",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Bo",
+    "consent": 1
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 1
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 2
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 2
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 2
+   }
+  },
+  {
+   "answer": {
+    "rating": 2
+   }
+  },
+  {
+   "expect": {
+    "text": "Your average mood: 2.0"
+   }
+  },
+  {
+   "expect": {
+    "text": "We're sorry you didn't enjoy it"
+   }
+  }
+ ]
+}

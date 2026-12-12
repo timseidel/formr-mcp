@@ -1,0 +1,10 @@
+{"units": [
+ {"type": "Survey", "position": 10, "description": "mood check", "survey_data": {"name": "{{prefix}}_mood", "settings": {}, "items": [
+   {"type": "note", "name": "intro", "label": "A few questions about how you are doing today."},
+   {"type": "mc", "name": "mood", "label": "How is your mood right now?", "choices": {"1": "very good", "2": "good", "3": "okay", "4": "bad", "5": "very bad"}},
+   {"type": "number", "name": "sleep", "label": "How many hours did you sleep last night?", "type_options": "0,24,0.5"},
+   {"type": "textarea", "name": "comment", "label": "Anything else you want to tell us? (optional)", "optional": 1},
+   {"type": "submit", "name": "send", "label": "Send"}]}},
+ {"type": "Endpage", "position": 20, "body": "Thank you for taking part!"}
+],
+ "settings": {"public": 2, "cron_active": 1}}

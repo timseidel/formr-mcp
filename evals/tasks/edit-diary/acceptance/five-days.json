@@ -1,0 +1,68 @@
+{
+ "description": "the diary runs 5 days, then feedback, then results",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Ana",
+    "consent": 1
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 4
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 4
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 5
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "no_text": "How did you like"
+   }
+  },
+  {
+   "answer": {
+    "mood": 3
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 4
+   }
+  },
+  {
+   "answer": {
+    "rating": 5
+   }
+  },
+  {
+   "expect": {
+    "text": "Your average mood: 4.0",
+    "no_text": "sorry"
+   }
+  }
+ ]
+}

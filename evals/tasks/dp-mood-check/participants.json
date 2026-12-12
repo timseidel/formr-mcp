@@ -1,0 +1,121 @@
+[
+ {
+  "description": "participant 1",
+  "steps": [
+   {
+    "answer": {
+     "mood": 5,
+     "sleep": 6,
+     "comment": "rough week"
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 2",
+  "steps": [
+   {
+    "answer": {
+     "mood": 4,
+     "sleep": 7,
+     "comment": ""
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 3",
+  "steps": [
+   {
+    "answer": {
+     "mood": 2,
+     "sleep": 8,
+     "comment": ""
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 4",
+  "steps": [
+   {
+    "answer": {
+     "mood": 1,
+     "sleep": 9,
+     "comment": "feeling great"
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 5",
+  "steps": [
+   {
+    "answer": {
+     "mood": 3,
+     "sleep": 7.5,
+     "comment": ""
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 6",
+  "steps": [
+   {
+    "answer": {
+     "mood": 4,
+     "sleep": 5,
+     "comment": "exams"
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 7",
+  "steps": [
+   {
+    "answer": {
+     "mood": 2,
+     "sleep": 8,
+     "comment": ""
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ }
+]

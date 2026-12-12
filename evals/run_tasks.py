@@ -119,16 +119,45 @@ def run_agent(folder: Path, prompt: str, model: str, condition: str, timeout: in
 
 
 def grade(task: str, run: str, folder: Path) -> dict:
+    data_access = (TASKS / task / "grade.json").exists()
+    grader = "grade_data_access.py" if data_access else "grade.py"
     proc = subprocess.run(["uv", "run", "--quiet", "--project", str(ROOT), "python",
-                           str(ROOT / "evals" / "grade.py"), task, run, "--project", str(folder)],
+                           str(ROOT / "evals" / grader), task, run, "--project", str(folder)],
                           capture_output=True, text=True, timeout=3600)
     out = proc.stdout + proc.stderr
     (folder / "grade.txt").write_text(out, encoding="utf-8")
     counts = re.findall(r"(\d+)/(\d+) scenario\(s\) passed", out)
     passed = sum(int(a) for a, _ in counts)
-    total = len(list((TASKS / task / "acceptance").glob("*.json")))
+    total = (sum(int(b) for _, b in counts) if data_access
+             else len(list((TASKS / task / "acceptance").glob("*.json"))))
     return {"passed": passed, "total": total, "pass": bool(counts) and passed == total,
             "grade_error": None if counts else out[-400:]}
+
+
+def setup(task: str, run: str, prefix: str, folder: Path) -> int:
+    """Put the task's starting run (start.json) on the server, with its real participants
+    (participants.json). Returns the number of real sessions created."""
+    start = TASKS / task / "start.json"
+    if not start.exists():
+        return 0
+    from dotenv import dotenv_values
+    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "evals"))
+    from formr_mcp.client import FormrClient
+    from setup_run import add_participants, load_structure, upload
+    env = dotenv_values(folder / ".env")
+    structure = load_structure(start, run, prefix)
+    people = TASKS / task / "participants.json"
+    scenarios = json.loads(people.read_text(encoding="utf-8")) if people.exists() else []
+
+    async def go() -> list[str]:
+        async with FormrClient(env["FORMR_BASE_URL"], env["FORMR_CLIENT_ID"], env["FORMR_CLIENT_SECRET"]) as c:
+            problems = await upload(c, run, structure)
+            return problems or await add_participants(c, run, scenarios)
+    problems = asyncio.run(go())
+    if problems:
+        raise RuntimeError(f"setup of {run} failed: " + "; ".join(problems))
+    return len(scenarios)
 
 
 def real_sessions(run: str, folder: Path) -> int | None:
@@ -155,12 +184,13 @@ def one(stamp_dir: Path, task: str, condition: str, model: str, trial: int, env_
     run = f"ev-{short}-{condition[0]}{re.sub(r'[^a-z0-9]', '', model)[:6]}{trial}-{tag}"
     prefix = f"{short}{condition[0]}{re.sub(r'[^a-z0-9]', '', model)[:2]}{trial}{tag}"
     prepare(folder, condition, env_file)
+    setup_real = setup(task, run, prefix, folder)
     agent = run_agent(folder, task_prompt(task, run, prefix), model, condition, timeout)
     (folder / "agent.json").write_text(json.dumps(agent, indent=1), encoding="utf-8")
     g = grade(task, run, folder)
     rec = {"task": task, "condition": condition, "model": model, "trial": trial, "run": run,
            **{k: v for k, v in agent.items() if k != "final_message"}, **g,
-           "real_sessions": real_sessions(run, folder)}
+           "real_sessions": (lambda n: None if n is None else n - setup_real)(real_sessions(run, folder))}
     with _lock, open(stamp_dir / "results.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(rec) + "\n")
     return rec

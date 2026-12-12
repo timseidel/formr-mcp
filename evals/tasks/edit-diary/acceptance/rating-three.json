@@ -1,0 +1,63 @@
+{
+ "description": "rating 3: no apology",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Cy",
+    "consent": 1
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 5
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 5
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 5
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 5
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "answer": {
+    "mood": 5
+   }
+  },
+  {
+   "answer": {
+    "rating": 3,
+    "comment": "fine"
+   }
+  },
+  {
+   "expect": {
+    "text": "Thanks, Cy! Your average mood: 5.0",
+    "no_text": "sorry"
+   }
+  }
+ ]
+}

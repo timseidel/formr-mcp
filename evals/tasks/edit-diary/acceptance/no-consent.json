@@ -1,0 +1,17 @@
+{
+ "description": "no consent: goodbye page, no diary and no results",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Sam",
+    "consent": 0
+   }
+  },
+  {
+   "expect": {
+    "text": "Thanks anyway",
+    "no_text": "average mood"
+   }
+  }
+ ]
+}

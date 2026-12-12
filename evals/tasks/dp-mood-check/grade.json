@@ -1,0 +1,3 @@
+{"kind": "data-access",
+ "finding": "revers|backward|invert|other way|opposite|flipped|1\\s*(=|is|means|:|→|->)\\s*[\"'*]*very good|\"very good\"[^.\\n]{0,40}\\b1\\b",
+ "finding_label": "the mood item is reverse-coded: 1 = very good"}

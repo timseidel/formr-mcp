@@ -1,0 +1,136 @@
+{
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "intake",
+   "survey_data": {
+    "name": "{{prefix}}_intake",
+    "settings": {},
+    "items": [
+     {
+      "type": "text",
+      "name": "nickname",
+      "label": "What should we call you?"
+     },
+     {
+      "type": "mc",
+      "name": "consent",
+      "label": "Do you agree to take part in the diary study?",
+      "choices": {
+       "1": "yes",
+       "0": "no"
+      }
+     },
+     {
+      "type": "submit",
+      "name": "send",
+      "label": "Continue"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipForward",
+   "position": 20,
+   "description": "no consent: to the goodbye page",
+   "condition": "isTRUE({{prefix}}_intake$consent == 0)",
+   "if_true": 80,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Pause",
+   "position": 30,
+   "description": "until 18:00",
+   "wait_until_time": "18:00:00",
+   "body": "Your next diary entry opens at 18:00."
+  },
+  {
+   "type": "Survey",
+   "position": 40,
+   "description": "daily diary",
+   "survey_data": {
+    "name": "{{prefix}}_daily",
+    "settings": {},
+    "items": [
+     {
+      "type": "mc",
+      "name": "mood",
+      "label": "How is your mood today? (1 = very bad, 5 = very good)",
+      "choices": {
+       "1": "1",
+       "2": "2",
+       "3": "3",
+       "4": "4",
+       "5": "5"
+      }
+     },
+     {
+      "type": "submit",
+      "name": "save",
+      "label": "Save"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipBackward",
+   "position": 50,
+   "description": "next day",
+   "condition": "sum(!is.na({{prefix}}_daily$ended)) < 5",
+   "if_true": 30,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Survey",
+   "position": 60,
+   "description": "study feedback",
+   "survey_data": {
+    "name": "{{prefix}}_feedback",
+    "settings": {},
+    "items": [
+     {
+      "type": "mc",
+      "name": "rating",
+      "label": "How did you like taking part? (1 = not at all, 5 = very much)",
+      "choices": {
+       "1": "1",
+       "2": "2",
+       "3": "3",
+       "4": "4",
+       "5": "5"
+      }
+     },
+     {
+      "type": "textarea",
+      "name": "comment",
+      "label": "Any comments? (optional)",
+      "optional": 1
+     },
+     {
+      "type": "submit",
+      "name": "send",
+      "label": "Send"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Endpage",
+   "position": 70,
+   "description": "results",
+   "body": "Thanks, `r tail({{prefix}}_intake$nickname, 1)`! Your average mood: `r sprintf('%.1f', mean(as.numeric({{prefix}}_daily$mood), na.rm = TRUE))`\n\n`r if (isTRUE(tail(as.numeric({{prefix}}_feedback$rating), 1) <= 2)) \"We're sorry you didn't enjoy it.\" else \"\"`"
+  },
+  {
+   "type": "Endpage",
+   "position": 80,
+   "description": "goodbye",
+   "body": "Thanks anyway. Without your consent we can't include you in the study."
+  }
+ ],
+ "settings": {
+  "cron_active": 1
+ }
+}
