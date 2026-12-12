@@ -208,3 +208,36 @@ class TestPlaceholders:
             {"type": "Pause", "position": 20, "wait_minutes": 5,
              "body": "[your link](`r .formr$login_link`)"},
             {"type": "Endpage", "position": 30, "body": "Again: {{login_link}}"}]) == []
+
+
+def test_constant_true_skip_has_no_fall_through():
+    """SkipBackward TRUE never continues at the next position: what follows it is reached
+    only by its own branch, not from the survey before the skip (review 2026-12-12)."""
+    from formr_mcp.analysis import analyze_structure
+    units = [
+        {"type": "Survey", "position": 10, "survey_data": {"name": "s", "items": [
+            {"type": "text", "name": "x", "label": "x"}, {"type": "submit", "name": "go", "label": "Go"}]}},
+        {"type": "Pause", "position": 20, "wait_minutes": 60, "body": "wait"},
+        {"type": "SkipBackward", "position": 30, "condition": "TRUE", "if_true": 10},
+        {"type": "Email", "position": 40, "subject": "Hi", "body": "{{login_link}}", "cron_only": 1},
+        {"type": "Wait", "position": 50, "wait_minutes": 60, "body": 60},
+        {"type": "Endpage", "position": 60, "body": "Bye"},
+    ]
+    msgs = [f["message"] for f in analyze_structure({"units": units, "settings": {"cron_active": 1}})]
+    assert not any("R-EMAIL-1" in m or "R-WAIT-1" in m for m in msgs), msgs
+    assert any("Position 40" in m and "unreachable" in m for m in msgs), msgs
+
+
+def test_computed_jump_targets_are_not_unreachable():
+    from formr_mcp.analysis import analyze_structure
+    units = [
+        {"type": "Survey", "position": 10, "survey_data": {"name": "s", "items": [
+            {"type": "text", "name": "x", "label": "x"}, {"type": "submit", "name": "go", "label": "Go"}]}},
+        {"type": "SkipForward", "position": 20, "condition": "route(s)", "if_true": 90},
+        {"type": "SkipBackward", "position": 30, "condition": "TRUE", "if_true": 10},
+        {"type": "Pause", "position": 40, "wait_minutes": 60, "body": "morning"},
+        {"type": "SkipBackward", "position": 50, "condition": "TRUE", "if_true": 10},
+        {"type": "Endpage", "position": 90, "body": "Bye"},
+    ]
+    msgs = [f["message"] for f in analyze_structure({"units": units, "settings": {"cron_active": 1}})]
+    assert not any("unreachable" in m for m in msgs), msgs

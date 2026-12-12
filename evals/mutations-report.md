@@ -38,7 +38,7 @@ Corpus: 31 runs that work on the engine. R syntax check: on.
 
 Usually follow-on findings (a renamed item breaks the R that uses it).
 
-- `dangling_if_true` also gave `unreachable` (9×)
+- `dangling_if_true` also gave `unreachable` (14×)
 - `dotted_item_name` also gave `missing_item` (29×)
 - `duplicate_item_name` also gave `missing_item` (14×)
 - `reserved_item_name` also gave `missing_item` (8×)
@@ -77,5 +77,9 @@ These runs work on the engine: an error here is a false positive; check each war
 - **repair-diary-end/reference.json**
   - [warning] `unreachable`: Position 70 'dropped out' appears unreachable — no path from the first unit reaches it (Page/Endpage units end the session; only a branch can jump past them). Fine if participants are moved there by hand
   - [warning] `R-SURVEY-3`: Survey 'ref_diary' at position 20 is inside the timed loop 20-50 but has no start window (expire_invitation_after = 0): a participant who ignores one invitation stays at this survey and receives no further invitations. F
+- **live-aggregate-feedback/run.json**
+  - [warning] `unreachable`: Position 30 'Reached only by an administrator's move' appears unreachable — no path from the first unit reaches it (Page/Endpage units end the session; only a branch can jump past them). Fine if participants are moved th
 - **loop-state-snapshot/run.json**
   - [warning] `R-SURVEY-3`: Survey 'diary' at position 40 is inside the timed loop 10-50 but has no start window (expire_invitation_after = 0): a participant who ignores one invitation stays at this survey and receives no further invitations. Fine 
+- **waiting-room/run.json**
+  - [warning] `unreachable`: Position 60 'Placeholder for the group task' appears unreachable — no path from the first unit reaches it (Page/Endpage units end the session; only a branch can jump past them). Fine if participants are moved there by ha

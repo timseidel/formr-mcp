@@ -133,7 +133,7 @@ class TestLoadScenarios:
 
 
 class TestRunScenario:
-    def _setup(self, positions):
+    def _setup(self, positions, refuse_html=None):
         client = AsyncMock()
         client.base_url = "http://x/"
         client.get_run.return_value = {"link": "http://x/run/"}
@@ -153,10 +153,14 @@ class TestRunScenario:
         def handler(request: httpx.Request):
             if request.method == "POST":
                 posted["body"] = request.content.decode()
+                if refuse_html is not None:  # formr shows a refused page again, no redirect
+                    return httpx.Response(200, text=refuse_html)
+                return httpx.Response(302, headers={"Location": "http://x/run/next"})
+            if request.url.path == "/run/next":
                 return httpx.Response(200, text="<p>Thanks</p>")
             return httpx.Response(200, text=FORM_HTML)
 
-        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True)
         return client, http, posted
 
     def test_answer_then_expect_passes(self):
@@ -166,6 +170,33 @@ class TestRunScenario:
         assert r["passed"], r["log"]
         assert "age=30" in posted["body"] and "_formr_code=CODE" in posted["body"]
         assert "hobbies%5B%5D=a" in posted["body"] and "go=Go" in posted["body"]
+
+    def test_refused_page_fails_with_formr_reason(self):
+        refused = FORM_HTML.replace(
+            '<input type="number" name="age" />',
+            '<div class="form-group has-error"><span class="label label-danger hastooltip" '
+            'title="You missed entering some required information"></span>'
+            '<div class="hidden_debug_message hidden item_name"><span class="badge hastooltip">age</span>'
+            '</div><input type="number" name="age" /></div>')
+        client, http, _ = self._setup([(30, "Survey")], refuse_html=refused)
+        sc = {"steps": [{"answer": {"consent": 1}}]}
+        r = asyncio.run(scenarios.run_scenario(client, "run", sc, http=http))
+        assert not r["passed"]
+        assert "refused" in r["log"][-1] and "age: You missed entering some required information" in r["log"][-1]
+
+    def test_items_not_on_the_page_are_not_posted(self):
+        client, http, posted = self._setup([(30, "Survey")])
+        sc = {"steps": [{"answer": {"age": 30, "attn_check": 1}}]}
+        r = asyncio.run(scenarios.run_scenario(client, "run", sc, http=http))
+        assert not r["passed"] and "not on this page: ['attn_check']" in r["log"][-1]
+        assert "body" not in posted
+
+    def test_disabled_inputs_are_not_sent(self):
+        # formr disables the hidden placeholder of an item hidden by its showif (Item.php)
+        f = scenarios._SurveyForm()
+        f.feed('<form class="main_formr_survey" action="/r/"><input type="hidden" name="comf_alone" '
+               'value="" disabled="disabled"><input type="text" name="why" disabled></form>')
+        assert f.hidden == [] and f.fields == set() and f.text_fields == set()
 
     def test_expect_mismatch_fails(self):
         client, http, _ = self._setup([(50, "Page")])

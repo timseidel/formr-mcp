@@ -392,11 +392,16 @@ def _check_branch_flow(structure: dict) -> list[dict]:
     sorted_pos = sorted(all_positions)
     for i, p in enumerate(sorted_pos):
         # Page/Endpage end the run session: no sequential successor.
-        if i + 1 < len(sorted_pos) and positions[p].get("type") not in ("Page", "Endpage"):
+        if (i + 1 < len(sorted_pos) and positions[p].get("type") not in ("Page", "Endpage")
+                and not _always_jumps(positions[p])):
             successors[p].add(sorted_pos[i + 1])
 
     for pos, target, utype in branch_targets:
         successors[pos].add(target)
+    # A computed jump may go anywhere: nothing is unreachable through it.
+    for p in all_positions:
+        if _maybe_computed_jump(positions[p]):
+            successors[p].update(all_positions)
     # A Wait jumps to its body position (run-semantics R-WAIT-1): that target is reachable.
     for p, unit in positions.items():
         if unit.get("type") == "Wait":
@@ -741,6 +746,27 @@ def _self_completing(survey_data: dict) -> bool:
     return any(t in _NO_INPUT_ITEMS for t in types) and all(t in _NO_INPUT_ITEMS | {"submit"} for t in types)
 
 
+_LOGICAL_RE = re.compile(r"==|!=|<=|>=|(?<!<)[<>](?!-)|%in%|&&|\|\||[&|!]|\b(?:isTRUE|isFALSE|identical|"
+                         r"is\.na|any|all|exists|grepl|startsWith|endsWith|nzchar)\(|\b(?:TRUE|FALSE)\b")
+
+
+def _maybe_computed_jump(unit: dict) -> bool:
+    """A skip whose condition may return a number jumps to that position (R-SKIP-5), e.g.
+    `route(...)` from custom_r: its target is unknown to a static check."""
+    if unit.get("type") not in ("SkipForward", "SkipBackward", "Branch"):
+        return False
+    return not _LOGICAL_RE.search(_text(unit.get("condition")))
+
+
+def _always_jumps(unit: dict) -> bool:
+    """A skip whose condition is the constant TRUE never continues at the next position
+    (R-SKIP-1: TRUE jumps; under cron with automatically_jump = 0 it halts instead)."""
+    if unit.get("type") not in ("SkipForward", "SkipBackward", "Branch"):
+        return False
+    cond = re.sub(r"\s+", "", _text(unit.get("condition")))
+    return cond in ("TRUE", "T", "isTRUE(TRUE)", "(TRUE)")
+
+
 def _check_run_semantics(structure: dict) -> list[dict]:
     findings: list[dict] = []
     units = [u for u in structure.get("units", []) if isinstance(u, dict) and isinstance(u.get("position"), int)]
@@ -757,7 +783,7 @@ def _check_run_semantics(structure: dict) -> list[dict]:
     # skip whose if_true / Wait whose body points here.
     preds: dict[int, set[int]] = {p: set() for p in order}
     for i, p in enumerate(order):
-        if i > 0 and by_pos[order[i - 1]].get("type") not in _ENDS:
+        if i > 0 and by_pos[order[i - 1]].get("type") not in _ENDS and not _always_jumps(by_pos[order[i - 1]]):
             preds[p].add(order[i - 1])
         u = by_pos[p]
         target = u.get("if_true") if u.get("type") in _SKIPS else u.get("body") if u.get("type") == "Wait" else None

@@ -103,6 +103,10 @@ class _SurveyForm(HTMLParser):
         name = a.get("name")
         if not name:
             return
+        # A browser never sends a disabled input. formr disables the hidden placeholder of
+        # an item its showif hides (Item.php); posting it empty makes formr refuse the page.
+        if "disabled" in a:
+            return
         typ = (a.get("type") or "").lower()
         if tag == "input" and typ == "hidden":
             if not name.startswith("_item_views"):
@@ -122,6 +126,56 @@ class _SurveyForm(HTMLParser):
             self._depth -= 1
             if self._depth == 0:
                 self._in = False
+
+
+class _ItemErrors(HTMLParser):
+    """Items formr refused on a re-shown page: their wrapper div has class has-error, the
+    message is the title of a label-danger span in it (Item.php render())."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._divs: list[dict | None] = []
+        self.errors: list[tuple[str, str]] = []  # (item name, message)
+
+    def _current(self) -> dict | None:
+        return next((d for d in reversed(self._divs) if d is not None), None)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        classes = set((a.get("class") or "").split())
+        if tag == "div":
+            self._divs.append({"name": "", "msg": "", "badge": False} if "has-error" in classes else None)
+            return
+        cur = self._current()
+        if cur is None:
+            return
+        if tag == "span" and "label-danger" in classes and a.get("title"):
+            cur["msg"] = cur["msg"] or a["title"]
+        if tag == "span" and "badge" in classes:
+            cur["badge"] = True
+        if tag in ("input", "select", "textarea") and a.get("name") and not cur["name"]:
+            n = a["name"]
+            if not n.startswith("_item_views"):
+                cur["name"] = n.removesuffix("[]")
+
+    def handle_data(self, data):
+        cur = self._current()
+        if cur is not None and cur["badge"] and data.strip():
+            cur["name"], cur["badge"] = data.strip(), False  # test sessions show the item name
+
+    def handle_endtag(self, tag):
+        if tag == "div" and self._divs:
+            d = self._divs.pop()
+            if d is not None:
+                self.errors.append((d["name"] or "?", d["msg"] or "refused"))
+
+
+def _refusal(page: str) -> str:
+    """Why formr showed a survey page again: page alerts and refused items."""
+    parser = _ItemErrors()
+    parser.feed(page)
+    items = "; ".join(f"{n}: {m}" for n, m in dict.fromkeys(parser.errors))
+    return " | ".join(x for x in (_errors(page), items) if x)
 
 
 _DIV_TAG_RE = re.compile(r"(?is)<(/?)div\b([^>]*)>")
@@ -288,19 +342,25 @@ async def run_scenario(client: FormrClient, run: str, scenario: dict,
                 # Pages with none of the answered items (instructions, hidden calculations
                 # that a browser would auto-submit) are submitted as they are, like a
                 # participant clicking "next"; at most 5 such pages.
-                passed = 0
+                passed, refused = 0, ""
                 while form.action and arg and not (set(arg) & form.fields) and passed < 5:
                     pdata: dict[str, Any] = dict(form.hidden)
                     pdata.update({f: "" for f in form.text_fields})
                     if form.submit:
                         pdata[form.submit[0]] = form.submit[1]
-                    page = (await http.post(form.action, data=pdata)).text
+                    resp = await http.post(form.action, data=pdata)
+                    page = resp.text
+                    if not resp.history:  # formr answers an accepted page with a redirect
+                        refused = _refusal(page) or "formr showed the page again"
+                        break
                     passed += 1
-                    nxt = _SurveyForm()
-                    nxt.feed(page)
-                    if nxt.action and nxt.fields == form.fields and nxt.hidden == form.hidden:
-                        break  # not accepted; reported below as a missing item
-                    form = nxt
+                    form = _SurveyForm()
+                    form.feed(page)
+                if refused:
+                    ok = False
+                    log.append(f"{i}. answer FAILED: a page without {sorted(arg)} came first and "
+                               f"formr refused it as sent empty: {refused}")
+                    break
                 if passed:
                     log.append(f"{i}. passed {passed} page(s) without the answered items")
                 if not form.action:
@@ -309,6 +369,15 @@ async def run_scenario(client: FormrClient, run: str, scenario: dict,
                     ok = False
                     break
                 unknown = sorted(set(arg) - form.fields)
+                if unknown:
+                    # formr would store them (it saves posted values of any item of the
+                    # survey), which a participant could never send.
+                    st = await _state(client, run, code)
+                    log.append(f"{i}. answer FAILED: not on this page: {unknown} (fields here: "
+                               f"{sorted(form.fields)}). Answer each page in its own step; an item "
+                               f"hidden by its showif has no field to answer (session at {st})")
+                    ok = False
+                    break
                 data: dict[str, Any] = dict(form.hidden)
                 # A browser sends every text-like field, empty or not; formr does not
                 # accept a page with a field missing from the POST.
@@ -320,25 +389,15 @@ async def run_scenario(client: FormrClient, run: str, scenario: dict,
                         data[k] = "" if v is None else str(v)
                 if form.submit:
                     data[form.submit[0]] = form.submit[1]
-                before = (await _state(client, run, code, True))["unit_session"]
                 r = await http.post(form.action, data=data)
                 page = await _with_iframes(http, r)
-                err = _errors(page)
                 st = await _state(client, run, code)
-                note = f" (not on this page: {unknown})" if unknown else ""
-                if err:
+                if not r.history:  # formr answers an accepted page with a redirect (PRG)
                     ok = False
-                    log.append(f"{i}. answer {arg} → formr reported: {err}{note}")
+                    why = _refusal(page) or "formr showed the page again"
+                    log.append(f"{i}. answer {arg} → refused: {why}")
                     break
-                after = _SurveyForm()
-                after.feed(page)
-                if (after.action and after.fields == form.fields and after.hidden == form.hidden
-                        and (await _state(client, run, code, True))["unit_session"] == before):
-                    ok = False
-                    log.append(f"{i}. answer {arg} → formr showed the same page again (not "
-                               f"accepted; a required item missing?){note}")
-                    break
-                log.append(f"{i}. answer {arg} → {st}{note}")
+                log.append(f"{i}. answer {arg} → {st}")
             elif kind == "expect":
                 st = await _state(client, run, code)
                 want = dict(arg)
