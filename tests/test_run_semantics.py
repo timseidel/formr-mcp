@@ -169,3 +169,10 @@ def test_custom_r_columns_named_or_not_survey():
     assert "R-DATA-1" not in _scored("isTRUE(score(data.frame(a = st$stress_1)) > 3)", SCORE)
     # a function that reads no columns of its argument
     assert "R-DATA-1" not in _scored("isTRUE(n(st) > 3)", "n <- function(d) nrow(d)")
+
+
+def test_wait_names_every_survey_that_reaches_it():
+    wait = {"type": "Wait", "position": 40, "wait_minutes": 60, "body": 10}
+    units = [survey(10, "a"), skip(20, "isTRUE(a$x == 1)", 40), survey(30, "b"), wait, page(50)]
+    msgs = [f["message"] for f in _check_run_semantics({"units": units}) if "R-WAIT-1" in f["message"]]
+    assert len(msgs) == 1 and "positions 10, 30" in msgs[0] and "any of them" in msgs[0]

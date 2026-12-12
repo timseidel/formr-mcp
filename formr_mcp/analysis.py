@@ -685,9 +685,9 @@ def _check_run_semantics(structure: dict) -> list[dict]:
         if target in preds:
             preds[target].add(p)
 
-    def survey_reaches(p: int) -> int | None:
-        """A Survey from which the participant's own request reaches p through automated units only."""
-        seen, stack = set(), list(preds[p])
+    def surveys_reaching(p: int) -> list[int]:
+        """Surveys from which the participant's own request reaches p through automated units only."""
+        seen, stack, found = set(), list(preds[p]), set()
         while stack:
             q = stack.pop()
             if q in seen:
@@ -695,10 +695,14 @@ def _check_run_semantics(structure: dict) -> list[dict]:
             seen.add(q)
             t = by_pos[q].get("type")
             if t == "Survey":
-                return q
-            if t in _AUTOMATED:
+                found.add(q)
+            elif t in _AUTOMATED:
                 stack.extend(preds[q])
-        return None
+        return sorted(found)
+
+    def survey_reaches(p: int) -> int | None:
+        found = surveys_reaching(p)
+        return found[0] if found else None
 
     # D1: a run must end in a Stop Point, or participants who move past the last unit are
     # ended silently (no final page).
@@ -781,11 +785,17 @@ def _check_run_semantics(structure: dict) -> list[dict]:
         if t == "Wait":
             # D11: the participant's own request that completes a survey reaches the Wait
             # (directly or through skips, emails, pushes) before it elapses, so it jumps to body at once.
-            src = survey_reaches(p)
-            if src is not None:
-                how = "directly follows" if src == order[order.index(p) - 1] else "is reached through automated units from"
-                warn("R-WAIT-1", f"Wait at position {p} {how} the Survey at position {src}: the participant who "
-                     f"completes that survey reaches the Wait in the same request, before it elapses, and jumps "
+            srcs = surveys_reaching(p)
+            if srcs:
+                prev = order[order.index(p) - 1]
+                if srcs == [prev]:
+                    how = f"directly follows the Survey at position {prev}"
+                else:
+                    how = (f"is reached through automated units from the Survey"
+                           f"{'s' if len(srcs) > 1 else ''} at position{'s' if len(srcs) > 1 else ''} "
+                           f"{', '.join(map(str, srcs))}")
+                warn("R-WAIT-1", f"Wait at position {p} {how}: the participant who "
+                     f"completes {'that survey' if len(srcs) == 1 else 'any of them'} reaches the Wait in the same request, before it elapses, and jumps "
                      f"to its body position {u.get('body')} at once instead of waiting. To hold participants, put "
                      f"a Pause before the Wait so the background queue reaches it", loc)
 

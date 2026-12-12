@@ -705,7 +705,8 @@ def load_corpus(patterns: list[str]) -> list[tuple[str, dict]]:
     for pat in patterns:
         for path in sorted(glob.glob(pat)):
             try:
-                data = json.loads(Path(path).read_text(encoding="utf-8"))
+                # task runs name their surveys {{prefix}}_… (filled in per trial)
+                data = json.loads(Path(path).read_text(encoding="utf-8").replace("{{prefix}}", "ref"))
             except (OSError, json.JSONDecodeError):
                 continue
             if not isinstance(data, dict) or not isinstance(data.get("units"), list):
