@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from pathlib import Path
 from typing import Any
 
 from formr_mcp.utils import load_structure
@@ -185,37 +186,68 @@ def _extract_r_expressions(structure: dict) -> list[dict]:
 # ── R syntax validation ───────────────────────────────────────────────
 
 def _validate_r_syntax(expressions: list[str]) -> dict[str, str | None]:
-    if not _r_available():
-        return {}
-    if not expressions:
-        return {}
+    """Parse each expression with R; None if it parses, else R's first error line.
 
-    errors: dict[str, str | None] = {}
-    for expr in expressions:
-        escaped = expr.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
-        r_code = f"tryCatch(parse(text='{escaped}'), error=function(e) cat(conditionMessage(e)))"
+    One R process for all of them, each expression read from its own file: code passed
+    through `R -e` loses a level of backslashes ("\\\\|" arrived as "\\|", a false error)."""
+    if not _r_available() or not expressions:
+        return {}
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        files = []
+        for i, expr in enumerate(expressions):
+            f = Path(tmp) / f"e{i}.R"
+            f.write_text(expr, encoding="utf-8")
+            files.append(f)
+        script = Path(tmp) / "check.R"
+        script.write_text(
+            "for (f in commandArgs(trailingOnly = TRUE)) {\n"
+            "  msg <- tryCatch({ parse(file = f, encoding = 'UTF-8'); '' },\n"
+            "                  error = function(e) conditionMessage(e))\n"
+            "  msg <- gsub('[\\r\\n]+', ' ', sub('^[^:]*e[0-9]+\\\\.R:', '', msg))\n"
+            "  cat(basename(f), '\\t', msg, '\\n', sep = '')\n"
+            "}\n", encoding="utf-8")
         try:
-            result = subprocess.run(
-                ["R", "--vanilla", "--slave", "-e", r_code],
-                capture_output=True, text=True, timeout=10,
-            )
+            result = subprocess.run(["Rscript", "--vanilla", str(script), *map(str, files)],
+                                    capture_output=True, text=True, timeout=60)
         except (FileNotFoundError, subprocess.TimeoutExpired):
+            return {}
+    out: dict[str, str] = {}
+    for line in result.stdout.splitlines():
+        name, _, msg = line.partition("\t")
+        out[name] = msg.strip()
+    errors: dict[str, str | None] = {}
+    for i, expr in enumerate(expressions):
+        msg = out.get(f"e{i}.R")
+        if msg is None:
             continue
-        output = result.stdout.strip()
-        if not output:
-            errors[expr] = None
-        elif output.startswith("expression(") or output.startswith("expression\n"):
-            errors[expr] = None
-        else:
-            errors[expr] = output.split("\n")[0].strip()
-
+        errors[expr] = msg or None
     return errors
 
 
 # ── Variable reference checker ───────────────────────────────────────
 
 def _extract_dollar_refs(expr: str) -> list[tuple[str, str]]:
-    return [(m.group(1), m.group(2)) for m in _DOLLAR_RE.finditer(expr)]
+    # `pkg::obj$x` (knitr::opts_chunk$set) is a package object, not a survey
+    return [(m.group(1), m.group(2)) for m in _DOLLAR_RE.finditer(expr)
+            if expr[max(0, m.start() - 2):m.start()] != "::"]
+
+
+_FUNCTION_PARAMS_RE = re.compile(r"\bfunction\s*\(([^)]*)\)")
+_FOR_VAR_RE = re.compile(r"\bfor\s*\(\s*(\w+)\s+in\b")
+
+
+def _r_locals(code: str) -> set[str]:
+    """Names R code defines itself: assignments, function parameters, for-loop variables."""
+    names = {m.group(1) for m in _ASSIGN_RE.finditer(code)}
+    names |= {m.group(1) for m in _FOR_VAR_RE.finditer(code)}
+    for m in _FUNCTION_PARAMS_RE.finditer(code):
+        for param in m.group(1).split(","):
+            name = param.split("=")[0].strip()
+            if re.fullmatch(r"[A-Za-z.][\w.]*", name):
+                names.add(name)
+    return names
 
 
 def _check_variable_references(structure: dict) -> list[dict]:
@@ -267,10 +299,19 @@ def _check_variable_references(structure: dict) -> list[dict]:
     expressions = _extract_r_expressions(structure)
     seen_issues: set[tuple[str, str, str]] = set()
 
+    # The R chunks and inline R of one knitted text (a Page body, an Email body) share one
+    # environment: `d <- survey` in the setup chunk defines `d` for every later chunk.
+    def document(location: str) -> str:
+        return re.sub(r" \((?:inline R|R chunk)\)$", "", location)
+
+    doc_locals: dict[str, set[str]] = {}
     for source in expressions:
-        # Variables assigned inside this expression are R locals (data frames, intermediates),
-        # not survey references — e.g. `df <- formr_api_fetch_results(...)` then `df$col`.
-        locals_here = {m.group(1) for m in _ASSIGN_RE.finditer(source["expr"])}
+        doc_locals.setdefault(document(source["location"]), set()).update(_r_locals(source["expr"]))
+
+    for source in expressions:
+        # Names the code defines itself are R locals (data frames, intermediates, function
+        # parameters), not survey references, e.g. `df <- formr_api_fetch_results(...)` then `df$col`.
+        locals_here = doc_locals.get(document(source["location"]), set())
         refs = _extract_dollar_refs(source["expr"])
         for survey_name, var_name in refs:
             if survey_name in builtin_tables:
