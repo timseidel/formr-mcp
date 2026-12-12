@@ -1,0 +1,19 @@
+{
+ "description": "answers 1, 2, 5, 4: score 2.0",
+ "steps": [
+  {
+   "answer": {
+    "stress_1": 1,
+    "stress_2": 2,
+    "stress_3": 5,
+    "stress_4": 4
+   }
+  },
+  {
+   "expect": {
+    "text": "Your score: 2.0",
+    "no_text": "NaN"
+   }
+  }
+ ]
+}

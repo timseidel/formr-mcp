@@ -1,0 +1,87 @@
+{
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "intake",
+   "survey_data": {
+    "name": "{{prefix}}_intake",
+    "settings": {},
+    "items": [
+     {
+      "type": "text",
+      "name": "nickname",
+      "label": "What should we call you?"
+     },
+     {
+      "type": "submit",
+      "name": "go",
+      "label": "Start"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Survey",
+   "position": 20,
+   "description": "diary",
+   "survey_data": {
+    "name": "{{prefix}}_diary",
+    "settings": {},
+    "items": [
+     {
+      "type": "rating_button",
+      "name": "mood",
+      "label": "How was your mood today? (1 = very bad, 5 = very good)",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "submit",
+      "name": "save",
+      "label": "Save"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipForward",
+   "position": 30,
+   "description": "5 diaries done: thank you",
+   "condition": "sum(!is.na({{prefix}}_diary$ended)) >= 5",
+   "if_true": 60,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Wait",
+   "position": 40,
+   "description": "wait until tomorrow 18:00; end the study if they drop out",
+   "wait_until_time": "18:00:00",
+   "body": 70
+  },
+  {
+   "type": "SkipBackward",
+   "position": 50,
+   "description": "next diary",
+   "condition": "TRUE",
+   "if_true": 20,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Endpage",
+   "position": 60,
+   "description": "thank you",
+   "body": "Thank you, `r {{prefix}}_intake$nickname`! You completed `r sum(!is.na({{prefix}}_diary$ended))` diary days."
+  },
+  {
+   "type": "Endpage",
+   "position": 70,
+   "description": "dropped out",
+   "body": "The study has ended. Thank you for your interest."
+  }
+ ],
+ "settings": {
+  "cron_active": 1
+ }
+}

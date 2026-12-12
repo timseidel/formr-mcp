@@ -1,0 +1,59 @@
+{
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "PSS-4",
+   "survey_data": {
+    "name": "{{prefix}}_pss",
+    "settings": {},
+    "items": [
+     {
+      "type": "note",
+      "name": "intro",
+      "label": "In the last month, how often ... (1 = never, 5 = very often)"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_1",
+      "label": "... have you felt that you were unable to control the important things in your life?",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_2",
+      "label": "... have you felt that difficulties were piling up so high that you could not overcome them?",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_3",
+      "label": "... have you felt confident about your ability to handle your personal problems?",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress_4",
+      "label": "... have you been upset because of something that happened unexpectedly?",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "submit",
+      "name": "send",
+      "label": "Continue"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Endpage",
+   "position": 20,
+   "description": "feedback",
+   "body": "Your score: `r pss_score({{prefix}}_pss)` (1 = low, 5 = high)\n\nThank you for taking part!"
+  }
+ ],
+ "settings": {
+  "cron_active": 1,
+  "custom_r": "# PSS-4 score: mean of the four items, item 3 reverse-coded (1-5 scale)\npss_score <- function(d) {\n  d <- tail(d, 1)\n  sprintf(\"%.1f\", mean(c(d$stress_1, d$stress_2, 5 - d$stress_3, d$stress_4)))\n}\n"
+ }
+}

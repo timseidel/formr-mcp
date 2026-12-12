@@ -1,0 +1,51 @@
+{
+ "description": "after a ping: no event report; opening the link between pings: event report",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Kai",
+    "age": 30
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How is your mood right now?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 3,
+    "stress": 4
+   }
+  },
+  {
+   "expect": {
+    "no_text": "What stressful event happened?"
+   }
+  },
+  {
+   "advance": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "What stressful event happened?"
+   }
+  },
+  {
+   "answer": {
+    "event": "argument with a friend",
+    "event_stress": 3
+   }
+  },
+  {
+   "expect": {
+    "no_text": "What stressful event happened?"
+   }
+  }
+ ]
+}

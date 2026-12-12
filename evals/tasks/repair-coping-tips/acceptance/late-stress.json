@@ -1,0 +1,114 @@
+{
+ "description": "only day 3 is stressful: tips on day 3 only",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Alex"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How stressful was your day?"
+   }
+  },
+  {
+   "answer": {
+    "stress": 2
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Pause",
+    "no_text": "Some ideas for stressful days"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How stressful was your day?"
+   }
+  },
+  {
+   "answer": {
+    "stress": 1
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Pause",
+    "no_text": "Some ideas for stressful days"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How stressful was your day?"
+   }
+  },
+  {
+   "answer": {
+    "stress": 5
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "Some ideas for stressful days"
+   }
+  },
+  {
+   "answer": {
+    "tried": 1
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How stressful was your day?"
+   }
+  },
+  {
+   "answer": {
+    "stress": 2
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Pause",
+    "no_text": "Some ideas for stressful days"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How stressful was your day?"
+   }
+  },
+  {
+   "answer": {
+    "stress": 3
+   }
+  },
+  {
+   "expect": {
+    "text": "Thanks, Alex, that was the last diary."
+   }
+  }
+ ]
+}

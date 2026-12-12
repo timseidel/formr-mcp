@@ -1,0 +1,28 @@
+{
+ "description": "no age given: takes part",
+ "steps": [
+  {
+   "answer": {
+    "consent": 1
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How is your mood today?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 2,
+    "energy": 5
+   }
+  },
+  {
+   "expect": {
+    "text": "Your answers have been saved",
+    "no_text": "adults only"
+   }
+  }
+ ]
+}

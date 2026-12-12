@@ -1,0 +1,166 @@
+{
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "intake",
+   "survey_data": {
+    "name": "{{prefix}}_intake",
+    "settings": {},
+    "items": [
+     {
+      "type": "text",
+      "name": "nickname",
+      "label": "What should we call you?"
+     },
+     {
+      "type": "number",
+      "name": "age",
+      "label": "How old are you?",
+      "type_options": "16,99,1"
+     },
+     {
+      "type": "submit",
+      "name": "go",
+      "label": "Start"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipForward",
+   "position": 20,
+   "description": "only 18-35",
+   "condition": "isTRUE({{prefix}}_intake$age < 18) || isTRUE({{prefix}}_intake$age > 35)",
+   "if_true": 210,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Pause",
+   "position": 30,
+   "description": "first ping in 2 hours",
+   "wait_minutes": 120,
+   "body": "Thanks! Your first ping comes in about two hours."
+  },
+  {
+   "type": "Survey",
+   "position": 40,
+   "description": "ping",
+   "survey_data": {
+    "name": "{{prefix}}_ping",
+    "settings": {
+     "expire_invitation_after": 30,
+     "expire_invitation_grace": 15
+    },
+    "items": [
+     {
+      "type": "rating_button",
+      "name": "mood",
+      "label": "How is your mood right now? (1 = very bad, 5 = very good)",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "stress",
+      "label": "How stressed do you feel right now? (1 = not at all, 5 = very)",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "submit",
+      "name": "save",
+      "label": "Save"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipForward",
+   "position": 50,
+   "description": "6 pings sent: end",
+   "condition": "nrow({{prefix}}_ping) >= 6",
+   "if_true": 110,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Pause",
+   "position": 55,
+   "description": "one minute before the Wait, so the queue reaches it",
+   "wait_minutes": 1,
+   "body": "Thanks! Your next ping comes in about two hours. If something stressful happens before then, open your study link again to tell us about it."
+  },
+  {
+   "type": "Wait",
+   "position": 60,
+   "description": "next ping 2 hours after the last one; visits in between go to the event report",
+   "wait_minutes": 120,
+   "relative_to": "tail({{prefix}}_ping$created, 1)",
+   "body": 90
+  },
+  {
+   "type": "SkipBackward",
+   "position": 80,
+   "description": "next ping",
+   "condition": "TRUE",
+   "if_true": 40,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Survey",
+   "position": 90,
+   "description": "event report (self-initiated)",
+   "survey_data": {
+    "name": "{{prefix}}_event",
+    "settings": {
+     "expire_invitation_after": 10,
+     "expire_after": 30
+    },
+    "items": [
+     {
+      "type": "textarea",
+      "name": "event",
+      "label": "What stressful event happened?"
+     },
+     {
+      "type": "rating_button",
+      "name": "event_stress",
+      "label": "How stressful was it? (1 = a little, 5 = extremely)",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "submit",
+      "name": "send",
+      "label": "Send"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipBackward",
+   "position": 100,
+   "description": "back to waiting for the next ping",
+   "condition": "TRUE",
+   "if_true": 55,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Endpage",
+   "position": 110,
+   "description": "end of study",
+   "body": "Thank you, `r {{prefix}}_intake$nickname`! You answered `r sum(!is.na({{prefix}}_ping$ended))` of 6 pings.\n\nYour average mood: `r avg_mood({{prefix}}_ping$mood)`"
+  },
+  {
+   "type": "Endpage",
+   "position": 210,
+   "description": "not eligible",
+   "body": "Sorry, this study is for people aged 18 to 35."
+  }
+ ],
+ "settings": {
+  "cron_active": 1,
+  "custom_r": "# helpers for the feedback pages\nfmt1 <- function(x) sprintf(\"%.1f\", x)\navg_mood <- function(mood) fmt1(mean(as.numeric(mood), na.rm = TRUE))\n"
+ }
+}

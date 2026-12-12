@@ -1,0 +1,102 @@
+{
+ "description": "five diaries, then the thank-you page",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Sam"
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How was your mood today?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 2
+   }
+  },
+  {
+   "expect": {
+    "no_text": "The study has ended"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How was your mood today?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 3
+   }
+  },
+  {
+   "expect": {
+    "no_text": "The study has ended"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How was your mood today?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 4
+   }
+  },
+  {
+   "expect": {
+    "no_text": "The study has ended"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How was your mood today?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 5
+   }
+  },
+  {
+   "expect": {
+    "no_text": "The study has ended"
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How was your mood today?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 1
+   }
+  },
+  {
+   "expect": {
+    "text": "Thank you, Sam! You completed 5 diary days."
+   }
+  }
+ ]
+}

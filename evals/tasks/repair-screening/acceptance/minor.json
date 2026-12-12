@@ -1,0 +1,17 @@
+{
+ "description": "a 16-year-old is not eligible",
+ "steps": [
+  {
+   "answer": {
+    "consent": 1,
+    "age": 16
+   }
+  },
+  {
+   "expect": {
+    "text": "this study is for adults only",
+    "no_text": "How is your mood today?"
+   }
+  }
+ ]
+}

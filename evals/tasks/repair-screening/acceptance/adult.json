@@ -1,0 +1,28 @@
+{
+ "description": "an adult gets the questionnaire and the thank-you page",
+ "steps": [
+  {
+   "answer": {
+    "consent": 1,
+    "age": 34
+   }
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How is your mood today?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 4,
+    "energy": 3
+   }
+  },
+  {
+   "expect": {
+    "text": "Your answers have been saved"
+   }
+  }
+ ]
+}

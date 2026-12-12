@@ -1,0 +1,15 @@
+{
+ "description": "no consent: goodbye",
+ "steps": [
+  {
+   "answer": {
+    "consent": 0
+   }
+  },
+  {
+   "expect": {
+    "text": "You can close this page now"
+   }
+  }
+ ]
+}

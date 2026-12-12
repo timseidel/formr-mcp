@@ -1,0 +1,17 @@
+{
+ "description": "a 40-year-old is not eligible",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Max",
+    "age": 40
+   }
+  },
+  {
+   "expect": {
+    "text": "this study is for people aged 18 to 35",
+    "no_text": "How is your mood right now?"
+   }
+  }
+ ]
+}

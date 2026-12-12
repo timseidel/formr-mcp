@@ -1,0 +1,103 @@
+{
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "screening",
+   "survey_data": {
+    "name": "{{prefix}}_screen",
+    "settings": {},
+    "items": [
+     {
+      "type": "mc",
+      "name": "consent",
+      "label": "Do you agree to take part?",
+      "choices": {
+       "1": "yes",
+       "0": "no"
+      }
+     },
+     {
+      "type": "number",
+      "name": "age",
+      "label": "How old are you? (optional)",
+      "type_options": "0,120,1",
+      "optional": 1
+     },
+     {
+      "type": "submit",
+      "name": "send",
+      "label": "Continue"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipForward",
+   "position": 20,
+   "description": "no consent: goodbye",
+   "condition": "{{prefix}}_screen$consent == 0",
+   "if_true": 70,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "SkipForward",
+   "position": 30,
+   "description": "under 18: not eligible",
+   "condition": "isTRUE({{prefix}}_screen$age < 18)",
+   "if_true": 60,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Survey",
+   "position": 40,
+   "description": "main questionnaire",
+   "survey_data": {
+    "name": "{{prefix}}_main",
+    "settings": {},
+    "items": [
+     {
+      "type": "rating_button",
+      "name": "mood",
+      "label": "How is your mood today? (1 = very bad, 5 = very good)",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "energy",
+      "label": "How much energy do you have today? (1 = none, 5 = a lot)",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "submit",
+      "name": "save",
+      "label": "Save"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Endpage",
+   "position": 50,
+   "description": "thank you",
+   "body": "Thank you! Your answers have been saved."
+  },
+  {
+   "type": "Endpage",
+   "position": 60,
+   "description": "not eligible",
+   "body": "Sorry, you can't take part: this study is for adults only."
+  },
+  {
+   "type": "Endpage",
+   "position": 70,
+   "description": "no consent",
+   "body": "No problem. You can close this page now."
+  }
+ ],
+ "settings": {
+  "cron_active": 1
+ }
+}

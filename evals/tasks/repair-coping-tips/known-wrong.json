@@ -1,0 +1,112 @@
+{
+ "description": "the unfixed run: the condition compares every diary row and formr keeps the first value, so day 1 decides every day",
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "intake",
+   "survey_data": {
+    "name": "{{prefix}}_intake",
+    "settings": {},
+    "items": [
+     {
+      "type": "text",
+      "name": "nickname",
+      "label": "What should we call you?"
+     },
+     {
+      "type": "submit",
+      "name": "go",
+      "label": "Start"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Pause",
+   "position": 20,
+   "description": "until 18:00",
+   "wait_until_time": "18:00:00",
+   "body": "Your next diary opens at 18:00."
+  },
+  {
+   "type": "Survey",
+   "position": 30,
+   "description": "diary",
+   "survey_data": {
+    "name": "{{prefix}}_diary",
+    "settings": {},
+    "items": [
+     {
+      "type": "rating_button",
+      "name": "stress",
+      "label": "How stressful was your day? (1 = not at all, 5 = very)",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "submit",
+      "name": "save",
+      "label": "Save"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipForward",
+   "position": 40,
+   "description": "no tips on calm days",
+   "condition": "{{prefix}}_diary$stress < 4",
+   "if_true": 60,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Survey",
+   "position": 50,
+   "description": "coping tips",
+   "survey_data": {
+    "name": "{{prefix}}_tips",
+    "settings": {},
+    "items": [
+     {
+      "type": "note",
+      "name": "tips_text",
+      "label": "Sounds like a stressful day. Some ideas for stressful days: take a short walk, talk to someone you trust, write down what's on your mind."
+     },
+     {
+      "type": "mc",
+      "name": "tried",
+      "label": "Will you try one of them tonight?",
+      "choices": {
+       "1": "yes",
+       "0": "no"
+      }
+     },
+     {
+      "type": "submit",
+      "name": "ok",
+      "label": "OK"
+     }
+    ]
+   }
+  },
+  {
+   "type": "SkipBackward",
+   "position": 60,
+   "description": "next diary until 5 are done",
+   "condition": "sum(!is.na({{prefix}}_diary$ended)) < 5",
+   "if_true": 20,
+   "automatically_jump": 1,
+   "automatically_go_on": 1
+  },
+  {
+   "type": "Endpage",
+   "position": 70,
+   "description": "thank you",
+   "body": "Thanks, `r {{prefix}}_intake$nickname`, that was the last diary."
+  }
+ ],
+ "settings": {
+  "cron_active": 1
+ }
+}

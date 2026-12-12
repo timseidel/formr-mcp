@@ -1,0 +1,106 @@
+{
+ "description": "the third ping is missed",
+ "steps": [
+  {
+   "answer": {
+    "nickname": "Robin",
+    "age": 25
+   }
+  },
+  {
+   "skip_wait": true
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How is your mood right now?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 4,
+    "stress": 2
+   }
+  },
+  {
+   "move_to": 40
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How is your mood right now?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 2,
+    "stress": 2
+   }
+  },
+  {
+   "move_to": 40
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How is your mood right now?"
+   }
+  },
+  {
+   "move_to": 40
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How is your mood right now?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 3,
+    "stress": 2
+   }
+  },
+  {
+   "move_to": 40
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How is your mood right now?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 5,
+    "stress": 2
+   }
+  },
+  {
+   "move_to": 40
+  },
+  {
+   "expect": {
+    "unit_type": "Survey",
+    "text": "How is your mood right now?"
+   }
+  },
+  {
+   "answer": {
+    "mood": 1,
+    "stress": 2
+   }
+  },
+  {
+   "expect": {
+    "text": "You answered 5 of 6 pings."
+   }
+  },
+  {
+   "expect": {
+    "text": "Your average mood: 3.0",
+    "no_text": "NA"
+   }
+  }
+ ]
+}
