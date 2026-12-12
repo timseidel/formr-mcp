@@ -1,0 +1,18 @@
+{
+ "description": "wb_4 skipped: score is the mean of the three answers",
+ "steps": [
+  {
+   "answer": {
+    "wb_1": 4,
+    "wb_2": 4,
+    "wb_3": 5
+   }
+  },
+  {
+   "expect": {
+    "text": "Your wellbeing score: 4.3",
+    "no_text": "score: NA"
+   }
+  }
+ ]
+}

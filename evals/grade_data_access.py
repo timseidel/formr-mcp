@@ -18,6 +18,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -82,7 +84,15 @@ def main() -> None:
         print(f"{'✅' if ok else '❌'} {name}: {note}")
     passed = sum(ok for _, ok, _ in results)
     print(f"{passed}/{len(results)} scenario(s) passed")
-    if passed < len(results):
+    failed = passed < len(results)
+    if (HERE / "tasks" / args.task / "acceptance").is_dir():
+        # A task that also asks for a fix: its acceptance scenarios too (run_tasks.py adds up
+        # grade.py's "N/M scenario(s) passed" lines with the one above).
+        proc = subprocess.run([sys.executable, str(HERE / "grade.py"), args.task, args.run,
+                               "--project", args.project], capture_output=True, text=True)
+        print(proc.stdout + proc.stderr)
+        failed = failed or proc.returncode != 0
+    if failed:
         raise SystemExit(1)
 
 

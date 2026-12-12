@@ -1,0 +1,5 @@
+{
+ "kind": "data-access",
+ "finding": "wb_4|optional|skip|missing|na\\.rm",
+ "finding_label": "the optional wb_4 makes the mean NA when skipped"
+}

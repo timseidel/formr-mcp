@@ -1,0 +1,107 @@
+[
+ {
+  "description": "participant 1",
+  "steps": [
+   {
+    "answer": {
+     "wb_1": 4,
+     "wb_2": 4,
+     "wb_3": 5
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 2",
+  "steps": [
+   {
+    "answer": {
+     "wb_1": 3,
+     "wb_2": 2,
+     "wb_3": 3,
+     "wb_4": 4
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 3",
+  "steps": [
+   {
+    "answer": {
+     "wb_1": 5,
+     "wb_2": 5,
+     "wb_3": 4
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 4",
+  "steps": [
+   {
+    "answer": {
+     "wb_1": 2,
+     "wb_2": 3,
+     "wb_3": 2,
+     "wb_4": 2
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 5",
+  "steps": [
+   {
+    "answer": {
+     "wb_1": 4,
+     "wb_2": 3,
+     "wb_3": 4,
+     "wb_4": 5
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ },
+ {
+  "description": "participant 6",
+  "steps": [
+   {
+    "answer": {
+     "wb_1": 1,
+     "wb_2": 2,
+     "wb_3": 2
+    }
+   },
+   {
+    "expect": {
+     "text": "Thank you for taking part"
+    }
+   }
+  ]
+ }
+]

@@ -1,0 +1,18 @@
+{
+ "description": "all four answered",
+ "steps": [
+  {
+   "answer": {
+    "wb_1": 3,
+    "wb_2": 2,
+    "wb_3": 3,
+    "wb_4": 4
+   }
+  },
+  {
+   "expect": {
+    "text": "Your wellbeing score: 3.0"
+   }
+  }
+ ]
+}

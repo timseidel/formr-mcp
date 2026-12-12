@@ -1,0 +1,60 @@
+{
+ "units": [
+  {
+   "type": "Survey",
+   "position": 10,
+   "description": "wellbeing",
+   "survey_data": {
+    "name": "{{prefix}}_wb",
+    "settings": {},
+    "items": [
+     {
+      "type": "note",
+      "name": "intro",
+      "label": "How much do you agree? (1 = not at all, 5 = completely)"
+     },
+     {
+      "type": "rating_button",
+      "name": "wb_1",
+      "label": "I feel calm.",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "wb_2",
+      "label": "I have energy for the day.",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "wb_3",
+      "label": "I feel connected to others.",
+      "type_options": "1,5,1"
+     },
+     {
+      "type": "rating_button",
+      "name": "wb_4",
+      "label": "I sleep well. (optional)",
+      "type_options": "1,5,1",
+      "optional": 1
+     },
+     {
+      "type": "submit",
+      "name": "send",
+      "label": "Send"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Endpage",
+   "position": 20,
+   "description": "feedback",
+   "body": "Your wellbeing score: `r round(mean(c(as.numeric(tail({{prefix}}_wb$wb_1, 1)), as.numeric(tail({{prefix}}_wb$wb_2, 1)), as.numeric(tail({{prefix}}_wb$wb_3, 1)), as.numeric(tail({{prefix}}_wb$wb_4, 1)))), 1)`\n\nThank you for taking part!"
+  }
+ ],
+ "settings": {
+  "public": 2,
+  "cron_active": 1
+ }
+}
