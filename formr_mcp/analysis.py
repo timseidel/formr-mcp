@@ -924,7 +924,11 @@ def _check_run_semantics(structure: dict) -> list[dict]:
                         elif y == 0 and z == 0:
                             warn("R-SURVEY-3", f"Survey '{sname}' at position {b['position']} in the timed loop "
                                  f"{target}-{p} has a start window but neither a grace period nor an inactivity "
-                                 f"limit: a participant who submits one page and leaves stays at this survey",
+                                 f"limit: once the entry counts as started it never expires, so a participant "
+                                 f"who starts it and leaves stays at this survey and gets no further prompts. "
+                                 f"Started means a save more than 2 s after the entry was created: a submitted "
+                                 f"page, or merely opening it if it has calculate/random items. Set "
+                                 f"expire_after (inactivity) or expire_invitation_grace",
                                  f"Survey '{sname}' at position {b['position']}")
 
         if t == "Wait":
