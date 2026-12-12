@@ -11,7 +11,9 @@ from .auth import AuthError, OAuthToken, api_path, get_token
 
 
 class FormrClientError(Exception):
-    pass
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 class FormrClient:
@@ -72,9 +74,7 @@ class FormrClient:
             return None
         if not resp.is_success:
             body = resp.text[:500]
-            raise FormrClientError(
-                f"{method} {path} -> {resp.status_code}: {body}"
-            )
+            raise FormrClientError(f"{method} {path} -> {resp.status_code}: {body}", resp.status_code)
 
         ct = resp.headers.get("content-type", "")
         if "json" in ct:

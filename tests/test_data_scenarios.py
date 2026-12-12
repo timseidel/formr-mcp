@@ -246,3 +246,15 @@ def test_page_text_skips_showif_hidden_items():
     assert scenarios._page_text(html) == "Your age"
     # shown (no hidden class): counts
     assert "Which topic?" in scenarios._page_text(html.replace(" hidden", ""))
+
+
+def test_page_text_skips_test_bar_and_iframe_fallback():
+    html = ('<div class="row"><div class="col-xs-12"><div class="monkey_bar"><a>abc (70)</a>'
+            '<span>10 - (Survey) intake 20 - (SkipForward) to the goodbye page</span></div>'
+            '<div class="modal fade monkey-bar-modal"><div>will be deleted!</div></div></div></div>'
+            '<iframe src="/x">Your browser does not support iframes.</iframe><p>Your average mood: 2.0</p>')
+    assert scenarios._page_text(html) == "Your average mood: 2.0"
+
+
+def test_text_checks_ignore_typographic_quotes():
+    assert scenarios._norm("We’re sorry") == scenarios._norm("We're SORRY")

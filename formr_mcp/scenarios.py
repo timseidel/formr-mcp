@@ -129,12 +129,22 @@ _CLASS_RE = re.compile(r"""(?is)\bclass=["']([^"']*)["']""")
 
 
 def _invisible(attrs: str) -> bool:
-    """A div a participant doesn't see on load: formr's hidden OpenCPU debugger alerts in
-    test sessions (print_hidden_opencpu_debug_message, they hold the units' R/Rmd source)
-    and items hidden by their showif."""
+    """A div a participant doesn't see: what formr adds to test sessions' pages (the test
+    bar with every unit's description and its dialogs, templates/admin/run/monkey_bar.php;
+    hidden OpenCPU debugger alerts with the units' R/Rmd source,
+    print_hidden_opencpu_debug_message) and items hidden by their showif."""
     m = _CLASS_RE.search(attrs)
-    classes = m.group(1).split() if m else []
-    return "hidden_debug_message" in classes or ("hidden" in classes and "data-showif" in attrs)
+    classes = set(m.group(1).split()) if m else set()
+    return bool(classes & _TEST_SESSION_CLASSES) or ("hidden" in classes and "data-showif" in attrs)
+
+
+_TEST_SESSION_CLASSES = {"hidden_debug_message", "monkey_bar", "monkey-bar-modal"}
+_QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'", "\u201c": '"', "\u201d": '"'})
+
+
+def _norm(text: str) -> str:
+    """For text checks: case and typographic quotes ignored (Markdown renders We're as We’re)."""
+    return text.translate(_QUOTES).lower()
 
 
 def _visible_html(html: str) -> str:
@@ -157,7 +167,7 @@ def _visible_html(html: str) -> str:
 
 def _page_text(html: str) -> str:
     html = _visible_html(html)
-    html = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html)
+    html = re.sub(r"(?is)<(script|style|iframe)[^>]*>.*?</\1>", " ", html)
     return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html))).strip()
 
 
@@ -346,10 +356,10 @@ async def run_scenario(client: FormrClient, run: str, scenario: dict,
                 if "text" in arg or "no_text" in arg:
                     page = await visit()
                     shown = _page_text(page)
-                    if "text" in arg and arg["text"].lower() not in shown.lower():
+                    if "text" in arg and _norm(arg["text"]) not in _norm(shown):
                         bad.append(f"text {arg['text']!r} not on page (page starts: {shown[:160]!r})")
-                    if "no_text" in arg and arg["no_text"].lower() in shown.lower():
-                        at = shown.lower().index(arg["no_text"].lower())
+                    if "no_text" in arg and _norm(arg["no_text"]) in _norm(shown):
+                        at = _norm(shown).index(_norm(arg["no_text"]))
                         bad.append(f"text {arg['no_text']!r} is on the page: "
                                    f"{shown[max(0, at - 60):at + len(arg['no_text']) + 60]!r}")
                 if bad:

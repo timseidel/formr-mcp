@@ -26,7 +26,7 @@ from formr_mcp import utils  # noqa: E402
 from formr_mcp import scenarios as scen  # noqa: E402
 from formr_mcp.analysis import analyze_run as run_analysis  # noqa: E402
 from formr_mcp.auth import check_credentials  # noqa: E402
-from formr_mcp.client import FormrClient  # noqa: E402
+from formr_mcp.client import FormrClient, FormrClientError  # noqa: E402
 from formr_mcp.editing import renormalize_positions as editing_renormalize  # noqa: E402
 from formr_mcp.summarize import summarize_run_structure  # noqa: E402
 from formr_mcp.utils import run_filepath, validate_run_name  # noqa: E402
@@ -168,10 +168,15 @@ async def whoami(ctx: Context = None) -> dict:
 
 @mcp.tool(annotations=READ)
 async def list_runs(name: RunName | None = None, ctx: Context = None) -> list[dict]:
-    """List your runs, or get one run (with its settings) by exact name."""
+    """List your runs, or get one run (with its settings) by exact name: [] if there is none."""
     if name is not None:
         validate_run_name(name)
-        return [await (await _ready(ctx)).get_run(name)]
+        try:
+            return [await (await _ready(ctx)).get_run(name)]
+        except FormrClientError as e:
+            if e.status == 404:
+                return []
+            raise
     return await (await _ready(ctx)).get_runs()
 
 

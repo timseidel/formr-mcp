@@ -223,3 +223,20 @@ class TestUpdateRunStructureFromFile:
 
         assert filepath.exists()
         assert bak.exists()
+
+class TestListRuns:
+    def test_missing_run_is_empty_list(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        mock_client = AsyncMock()
+        mock_client.get_run.side_effect = server_mod.FormrClientError(
+            'GET api/v1/runs/nope -> 404: {"message":"Run not found"}', 404)
+        monkeypatch.setattr(server_mod, "_client", lambda ctx: mock_client)
+        assert asyncio.run(server_mod.list_runs("nope", ctx=MagicMock())) == []
+
+    def test_other_errors_still_raise(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        mock_client = AsyncMock()
+        mock_client.get_run.side_effect = server_mod.FormrClientError("GET … -> 500: boom", 500)
+        monkeypatch.setattr(server_mod, "_client", lambda ctx: mock_client)
+        with pytest.raises(server_mod.FormrClientError):
+            asyncio.run(server_mod.list_runs("x-run", ctx=MagicMock()))
