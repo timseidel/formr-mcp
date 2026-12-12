@@ -22,7 +22,10 @@ Starts one `claude -p` agent per task × condition (`with`: skill + MCP from thi
 `task-runs/<stamp>/` (gitignored), then grades it and counts the sessions the agent left
 that count as real participants. Trials run in parallel against one server
 (`--env`, default the local sandbox in `../formr-evals/with/.env.localhost`), so the run
-name gets a per-trial suffix and the agent is told to prefix its survey names. The agents
+name gets a per-trial suffix (condition letter `w`/`o`, model, trial number, batch time)
+and the agent is told to prefix its survey names. Keep those names distinct across every
+trial: when with- and without-trials once shared them, the without-agents found the
+with-agents' finished runs on the server. The agents
 may use Bash and the formr tools without asking: point `--env` only at a test server.
 Results: `task-runs/<stamp>/report.md`; each trial folder keeps the transcript.
 
@@ -31,7 +34,9 @@ database deadlock that makes formr skip a unit). Re-grade a failed trial
 (`grade.py <task> <run> --project <trial folder>`) before counting it against the agent.
 
 `check_reference.py <task>` uploads a task's reference solution as `ref-<task>` and grades
-it; `grade.py` exits non-zero when a scenario fails.
+it (`--wrong`: the known-wrong variant, which must fail); `grade.py` exits non-zero when a
+scenario fails. A task is fair only if every design the prompt allows can pass: state the
+timings the scenarios rely on (how soon something must be possible) in the prompt.
 
 ## Running a task by hand
 
