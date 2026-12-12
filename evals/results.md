@@ -80,3 +80,75 @@ study exports (not in the repo) gave 262/262 and 0/64 after fixing what its firs
 
 All 38 gap mutants (real bugs such as off-by-one comparisons or negated conditions) pass
 the static checks unnoticed, as expected: scenarios are the only guard there.
+
+Re-run on 2026-12-12 with the four new tasks' references in the corpus (24 runs): 315/315
+detected, 0/83 false alarms. Two "gap" mutants were flagged, both rightly: in
+esm-selfreport, a loop that jumps back to the Wait instead of the Pause before it
+(`loop_target_off_by_one`) gets the R-WAIT-1 warning, since the Wait is then reached
+straight from the survey and doesn't hold. New since the first run: a warning when a
+`custom_r` function is handed a whole survey (`score(mysurvey)`): formr provides only the
+columns named in the unit's own code (R-DATA-1), so the function sees none of the items it
+reads. It catches scored-feedback's known-wrong variant and nothing in the clean corpus.
+
+## Behaviour questions (2026-12-11)
+
+`evals/behaviour.py`, 27 questions × 3 trials, judged by Opus against key points backed by
+engine conformance cases. `skill`: the formr skill installed, read-only tools; `none`: no
+tools.
+
+| Condition | Model | Score | Correct / partial / wrong |
+|---|---|---|---|
+| skill | Sonnet | 0.94 | 72 / 9 / 0 |
+| skill | Haiku | 0.93 | 72 / 7 / 2 |
+| none | Sonnet | 0.46 | 25 / 24 / 32 |
+| none | Haiku | 0.27 | 16 / 12 / 53 |
+
+The skill doubles Sonnet's score and more than triples Haiku's. The skill's own misses
+were on four questions: a string condition `"FALSE"` (truthy, formr only treats `""` and
+`"0"` as false), the 11-units-per-request limit, numeric conditions as computed jumps, and
+what happens to an Email without a recipient. The skill now states each of these; re-asked
+(3 trials each), Sonnet got 12/12 right and Haiku 11/12 plus one partial.
+
+Added on 2026-12-12: `custom-r-whole-survey` (a custom_r function handed a whole survey
+sees none of its item columns). With the skill 6/6 correct (Sonnet and Haiku, 3 each);
+without it 0/6, every answer blaming custom_r not being loaded in conditions.
+
+## Build tasks, headless (2026-12-11)
+
+`evals/run_tasks.py` on the local sandbox: 4 tasks × with/without the toolkit × Sonnet/Haiku
+× 3 trials (48 runs; esm-email-feedback left out: the sandbox can't send email and no test
+inbox was set up).
+
+| Task | with, Sonnet | with, Haiku | without, Sonnet | without, Haiku |
+|---|---|---|---|---|
+| screening-survey | 3/3, 0.7 min, $0.18 | 3/3, 1.1 min, $0.02 | 3/3, 1.4 min, $0.32 | 3/3, 1.1 min, $0.02 |
+| practice-loop | 3/3, 1.8 min, $0.16 | 3/3, 2.8 min, $0.03 | 3/3, 3.5 min, $0.41 | 3/3, 3.5 min, $0.03 |
+| two-condition-experiment | 3/3, 1.1 min, $0.21 | 3/3, 1.6 min, $0.04 | 3/3, 1.3 min, $0.30 | 3/3, 6.8 min, $0.11 |
+| diary-14-days | 3/3*, 1.5 min, $0.26 | 3/3, 5.1 min, $0.11 | 3/3, 2.7 min, $0.45 | 3/3, 4.6 min, $0.15 |
+
+\* one trial failed on a sandbox API error (500) and passed when re-graded.
+
+Every run passed, and none left real (non-test) sessions behind. These tasks no longer
+separate the conditions on correctness; the toolkit shows in time and cost (Sonnet: about
+half the time and 40–60 % of the cost). Hence the harder tasks below. Two things found in
+the transcripts:
+
+- An agent sent test emails to an invented address at a real provider (gmail.com) after
+  formr refused `example.invalid`. `testing.md` now says never to do that and what to do
+  without a test inbox.
+- Under concurrent load the sandbox sometimes deadlocks (SQLSTATE 40001) while creating a
+  unit session, and formr then skips that unit. Re-grade a failed trial before counting it.
+
+## Scenario runner fixes (2026-12-12)
+
+Found while checking the new tasks' references:
+
+- Test sessions' pages carry formr's test bar (every unit's description) and hidden
+  OpenCPU debugger alerts (the units' R/Rmd source). The runner counted both as page text,
+  so a `text` check could match a unit description or the source of a branch the
+  participant never saw. It now reads only visible text (also leaving out items hidden by
+  showif).
+- formr's error alerts use single-quoted classes, which the runner's lookup missed, so
+  failed answers never showed formr's own message.
+- Markdown renders `We're` as `We’re`; text checks now ignore typographic quotes.
+- New `no_text` expectation for the branch a participant must not see.

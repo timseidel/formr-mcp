@@ -340,6 +340,20 @@
       "misconception": "Any participant visit to a Wait jumps to its body.",
       "cases": ["C46", "C15"],
       "rules": ["R-WAIT-2", "R-PAUSE-2"]
+    },
+    {
+      "id": "custom-r-whole-survey",
+      "question": "In my run's custom_r I defined `stress_score <- function(d) mean(c(d$stress_1, d$stress_2, d$stress_3))`. A SkipForward after the survey `pss` (items stress_1 to stress_3) has the condition `isTRUE(stress_score(pss) >= 3)`. In the R console the function works fine on a data frame, but in the run the skip never jumps, even for people who answered 5 everywhere. Why?",
+      "answer": "formr builds the data for each unit from that unit's own code: a survey whose name appears there is provided as a data frame, but only with the columns whose names (or scale stems) also appear in that code. The condition names `pss` but none of stress_1..3 (nor their stem `stress`: `stress_score` is a different word), so the data frame has no item columns, the function reads NULLs, mean() of nothing is NaN, and isTRUE(NaN >= 3) is FALSE. The custom_r code doesn't count, since it isn't the unit's code. Fix: pass or name the columns in the condition, e.g. stress_score(pss$stress_1, pss$stress_2, pss$stress_3) with a function of three arguments.",
+      "key_points": [
+        "formr only provides the survey columns whose names occur in the unit's own code (the condition), not in custom_r",
+        "So the function gets a data frame without stress_1..3, computes NaN/NA, and isTRUE() makes the skip false",
+        "Fix: name the columns in the condition, e.g. pass pss$stress_1, pss$stress_2, pss$stress_3 as arguments"
+      ],
+      "misconception": "custom_r functions aren't loaded in conditions, or the answers are stored as text and need as.numeric().",
+      "cases": [],
+      "evidence": "formr source: UnitSession::getRunDataNeeded matches columns against the unit's code; on the engine, evals/tasks/scored-feedback/known-wrong.json fails its scenarios for this reason",
+      "rules": ["R-DATA-1"]
     }
   ]
 }
