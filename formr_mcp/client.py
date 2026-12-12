@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import Any
 from urllib.parse import urljoin, quote
@@ -103,11 +104,22 @@ class FormrClient:
         validate_run_name(name)
         return await self.request("GET", f"api/v1/runs/{quote(name, safe='')}/structure")
 
-    async def put_run_structure(self, name: str, structure: dict) -> dict:
+    async def put_run_structure(self, name: str, structure: dict, attempts: int = 3) -> dict:
+        """Replace the run's units. formr answers a database deadlock during the import
+        (SQLSTATE 40001, e.g. two uploads at once) with a bare "Import incomplete: run has 0
+        units", so that answer is retried a few times; the import replaces all units, so a
+        retry is safe."""
         validate_run_name(name)
-        return await self.request(
-            "PUT", f"api/v1/runs/{quote(name, safe='')}/structure", json=structure
-        )
+        for attempt in range(attempts):
+            try:
+                return await self.request(
+                    "PUT", f"api/v1/runs/{quote(name, safe='')}/structure", json=structure
+                )
+            except FormrClientError as e:
+                if e.status != 500 or "Import incomplete" not in str(e) or attempt == attempts - 1:
+                    raise
+                await asyncio.sleep(1.5 * (attempt + 1))
+        raise AssertionError("unreachable")
 
     async def create_run(self, name: str) -> dict:
         validate_run_name(name)

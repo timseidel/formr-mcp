@@ -102,6 +102,10 @@ Keep these guarantees when changing data tools, and keep `SKILL.md`, the server
   formr system columns (`created`, `modified`, `ended`, `expired`) and `custom_r` names.
 - `update_run_structure_from_file` adds `choice_list` to inline items with `choices`;
   formr drops the choices otherwise.
+- formr answers a deadlock during a structure import (SQLSTATE 40001, e.g. two uploads at
+  once) with a bare 500 "Import incomplete: run has 0 units"; `put_run_structure` retries
+  that answer (the import replaces all units). Under load the engine can also skip a unit
+  after such a deadlock: re-run a failing scenario before trusting the failure.
 - The results endpoint does not say which rows are test sessions; `data.py` gets the test
   session codes from `/sessions?testing=1` and filters.
 - Scenario `answer` steps post the participant form (`form.main_formr_survey`) with its
