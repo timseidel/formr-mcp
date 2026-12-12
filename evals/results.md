@@ -196,9 +196,9 @@ re-graded once; all failures below held.
   The gap is widest on the loop and timing tasks (staircase, points-diary, ESM).
 - **Hygiene:** one without-agent (points-diary, Sonnet) left a session that counts as a
   real participant; none with the toolkit did.
-- **Caveat:** the with-trials of the first four tasks ran on 2026-12-11 with a slightly
-  older skill (before the nrow / computed-jump / email notes); the rest ran on
-  2026-12-12.
+- The with-trials of the first four tasks in the table ran on 2026-12-11 with a slightly
+  older skill. Re-run on 2026-12-12 with the current one: 24/24 passed again, with medians
+  of 0.5–1.7 min (Sonnet) and 1.4–3.6 min (Haiku).
 
 The easy tasks (screening, two-condition, edit-diary) don't separate the conditions on
 correctness; the timing, loop and data-protection tasks do, at 3 trials per cell only.
