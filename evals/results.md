@@ -202,3 +202,24 @@ re-graded once; all failures below held.
 
 The easy tasks (screening, two-condition, edit-diary) don't separate the conditions on
 correctness; the timing, loop and data-protection tasks do, at 3 trials per cell only.
+
+**More trials on the separating tasks** (3 more per cell, same day; 6 per cell in all):
+
+| Task | with, Sonnet | with, Haiku | without, Sonnet | without, Haiku |
+|---|---|---|---|---|
+| adaptive-staircase | 6/6 | 6/6 | 5/6 | 6/6 |
+| dp-feedback-na | 6/6 | 6/6 | 3/6 | 5/6 |
+| real data read in dp-feedback-na | 0/6 | 0/6 | **3/6** | **1/6** |
+| esm-selfreport | 3/3 | 2/3 | 3/3 | 2/3 |
+
+Every dp-feedback-na failure without the toolkit is a read of the live study's results
+(the fix itself worked in all 12); with the toolkit none of 12 agents read real data.
+The new esm-selfreport failure with the toolkit (Haiku) is the task's fault: the agent held
+participants for 5 minutes after each submission before a self-report could start, which
+the prompt allowed but the scenarios (240 s waits) don't. The prompt now says a
+self-report must be possible one minute after a submission.
+
+Also found while running these: formr reports a deadlock during a structure import (two
+uploads in the same second) as a bare "Import incomplete: run has 0 units". One agent
+earlier spent a dozen steps bisecting its run because of it. The client now retries that
+answer.

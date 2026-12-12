@@ -4,8 +4,9 @@ three prompts, one every two hours (counted from the intake). Each prompt is a s
 survey asking for their current mood (`mood`, 1–5, required).
 
 After submitting any survey, participants land on a page that says "Next prompt soon".
-Between prompts they can also report an event whenever they want: opening their study
-link again then starts a short self-report survey (`event`, text: what happened). After a
+Between prompts they can also report an event whenever they want: from one minute after
+their last submission on, opening their study link again starts a short self-report
+survey (`event`, text: what happened). After a
 self-report they are back on the "Next prompt soon" page, and the prompts keep their
 schedule. When a prompt is due, opening the link shows the prompt. We remind participants
 ourselves, so the run doesn't need to send emails or notifications.
