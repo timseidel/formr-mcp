@@ -530,9 +530,51 @@ def _suspicious_assignment(condition: str) -> bool:
     return False
 
 
+# formr fills these only in Email, External and Page/Endpage units (do_run_shortcodes,
+# KnitPlaceholders); probed on v1.16.1: a Pause body and a survey label show them as written.
+_PLACEHOLDER_RE = re.compile(r"(?:\\?\{){2}(login_link|login_url|login_code|settings_link|settings_url|"
+                             r"logout_link|logout_url)(?:\\?\}){2}")
+_PLACEHOLDER_UNITS = ("Email", "External", "Page", "Endpage")
+_PLACEHOLDER_R = {"login_link": "`r .formr$login_link`", "login_url": "`r .formr$login_link`",
+                  "login_code": "`r .formr$login_code`"}
+
+
+def _placeholder_warning(name: str, where: str) -> dict:
+    fix = _PLACEHOLDER_R.get(name)
+    hint = (f"; use R there, e.g. {fix}" + (" (a URL; as a link: [your link](`r .formr$login_link`))"
+                                             if name != "login_code" else "")) if fix else \
+        "; it has no R equivalent, so put it in an Email or a Page instead"
+    return {"severity": "warning",
+            "message": f"{{{{{name}}}}} in {where} is shown to participants as written: formr fills "
+                       f"placeholders only in Email, External and Page/Endpage units{hint}.",
+            "location": where}
+
+
+def _check_placeholders(units: list[dict]) -> list[dict]:
+    findings = []
+    for unit in units:
+        utype, pos = unit.get("type", ""), unit.get("position", "?")
+        if utype in _PLACEHOLDER_UNITS:
+            continue
+        if utype == "Pause":
+            for m in dict.fromkeys(_PLACEHOLDER_RE.findall(_text(unit.get("body")))):
+                findings.append(_placeholder_warning(m, f"the Pause at position {pos}"))
+        sd = unit.get("survey_data") if utype == "Survey" else None
+        for item in (sd or {}).get("items", []) if isinstance(sd, dict) else []:
+            text = " ".join(_text(item.get(k)) for k in ("label", "label_parsed"))
+            choices = item.get("choices")
+            if isinstance(choices, dict):
+                text += " " + " ".join(_text(v) for v in choices.values())
+            for m in dict.fromkeys(_PLACEHOLDER_RE.findall(text)):
+                findings.append(_placeholder_warning(
+                    m, f"item '{item.get('name', '?')}' of survey '{sd.get('name', '?')}' (position {pos})"))
+    return findings
+
+
 def _check_common_mistakes(structure: dict) -> list[dict]:
     findings: list[dict] = []
     units = structure.get("units", [])
+    findings.extend(_check_placeholders(units))
 
     for unit in units:
         pos = unit.get("position", "?")

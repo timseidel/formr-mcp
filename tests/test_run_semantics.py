@@ -176,3 +176,35 @@ def test_wait_names_every_survey_that_reaches_it():
     units = [survey(10, "a"), skip(20, "isTRUE(a$x == 1)", 40), survey(30, "b"), wait, page(50)]
     msgs = [f["message"] for f in _check_run_semantics({"units": units}) if "R-WAIT-1" in f["message"]]
     assert len(msgs) == 1 and "positions 10, 30" in msgs[0] and "any of them" in msgs[0]
+
+
+class TestPlaceholders:
+    """{{login_link}} & co. are filled only in Email, External and Page/Endpage
+    (probed on formr v1.16.1: a Pause body and a survey label show them as written)."""
+
+    def _msgs(self, units):
+        from formr_mcp.analysis import analyze_structure
+        return [f["message"] for f in analyze_structure({"units": units})
+                if "placeholders" in f["message"]]
+
+    def test_pause_body(self):
+        msgs = self._msgs([
+            {"type": "Pause", "position": 10, "wait_minutes": 5,
+             "body": "Your link: {{login_link}}"},
+            {"type": "Endpage", "position": 20, "body": "Bye"}])
+        assert len(msgs) == 1 and "Pause at position 10" in msgs[0] and ".formr$login_link" in msgs[0]
+
+    def test_survey_label_escaped_for_markdown(self):
+        msgs = self._msgs([
+            {"type": "Survey", "position": 10, "survey_data": {"name": "s", "items": [
+                {"type": "note", "name": "n", "label": "Code: \\{\\{login_code\\}\\}"},
+                {"type": "submit", "name": "go", "label": "Go"}]}},
+            {"type": "Endpage", "position": 20, "body": "Bye"}])
+        assert len(msgs) == 1 and "item 'n'" in msgs[0] and ".formr$login_code" in msgs[0]
+
+    def test_filled_units_and_r_are_fine(self):
+        assert self._msgs([
+            {"type": "Email", "position": 10, "subject": "Hi", "body": "{{login_link}}"},
+            {"type": "Pause", "position": 20, "wait_minutes": 5,
+             "body": "[your link](`r .formr$login_link`)"},
+            {"type": "Endpage", "position": 30, "body": "Again: {{login_link}}"}]) == []

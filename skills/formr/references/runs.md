@@ -184,10 +184,20 @@ Use `survey_run_sessions$session` to construct personalized links for other runs
 #### .formr special variables
 
 These are available in R code evaluated by OpenCPU:
+- `.formr$login_link` — the participant's personal link (a URL, not an `<a>` tag)
 - `.formr$login_code` — the participant's session code (= their login link code)
 - `.formr$last_action_time` — timestamp of the participant's last action
 - `.formr$nr_of_participants` — total number of participants in the run
 - `.formr$secret_<name>` — run secrets (only injected if referenced in code)
+
+#### Placeholders: `{{login_link}}` and friends
+
+`{{login_link}}`, `{{login_url}}`, `{{login_code}}`, `{{settings_link}}`, `{{settings_url}}`,
+`{{logout_link}}`, `{{logout_url}}` are filled **only** in Email units (subject and body),
+External units (the address) and Page/Endpage bodies. Anywhere else (a Pause body, a survey
+item's label) the participant sees `{{login_link}}` as written. There, use R:
+``[your personal link](`r .formr$login_link`)`` or `` `r .formr$login_code` ``
+(tested on formr v1.16.1). `analyze_run` warns about placeholders where they aren't filled.
 
 ### Common patterns
 
