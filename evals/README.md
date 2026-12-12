@@ -27,6 +27,13 @@ and the agent is told to prefix its survey names. Keep those names distinct acro
 trial: when with- and without-trials once shared them, the without-agents found the
 with-agents' finished runs on the server. The agents
 may use Bash and the formr tools without asking: point `--env` only at a test server.
+
+Each agent works in a temporary folder outside this repo, with the repo's virtualenv off its
+`PATH` and Docker blocked (`DOCKER_HOST`), so it has what a researcher on a hosted formr
+server has: the API, the formr R package, the web. Before 2026-12-12 the trial folders sat
+inside the repo and the `without` agents read the skill, the client code and sometimes the
+eval's answers, and they used the sandbox's containers (engine source, database). The
+report's `Leaks` column flags any trial that still reaches the repo or Docker.
 Results: `task-runs/<stamp>/report.md`; each trial folder keeps the transcript.
 
 Under parallel load the sandbox occasionally fails a request (a 500 from the API, or a
