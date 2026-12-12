@@ -129,6 +129,10 @@ class FormrClient:
         validate_run_name(name)
         return await self.request("PATCH", f"api/v1/runs/{quote(name, safe='')}", json=settings)
 
+    async def patch_survey(self, name: str, settings: dict) -> dict:
+        """Change a survey's settings (expiry, paging, ...); needs the survey:write scope."""
+        return await self.request("PATCH", f"api/v1/surveys/{quote(name, safe='')}", json=settings)
+
     async def delete_run(self, name: str) -> None:
         validate_run_name(name)
         return await self.request("DELETE", f"api/v1/runs/{quote(name, safe='')}")

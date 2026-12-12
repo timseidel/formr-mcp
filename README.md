@@ -126,7 +126,7 @@ Agents may pull data during development and pretests:
 | Variable | |
 |---|---|
 | `FORMR_BASE_URL` | Your formr server, e.g. `https://formr.org` or `http://localhost` |
-| `FORMR_CLIENT_ID`, `FORMR_CLIENT_SECRET` | From formr → Account → API. Scopes: `run:read run:write survey:read data:read session:read session:write` |
+| `FORMR_CLIENT_ID`, `FORMR_CLIENT_SECRET` | From formr → Account → API. Scopes: `run:read run:write survey:read survey:write data:read session:read session:write` |
 | `FORMR_API_PREFIX` | Optional; detected automatically (`/api` or, on a dedicated API host such as `https://formr-api.uni-muenster.de`, the root) |
 | `FORMR_RUN_URL` | Optional fallback participant URL template; normally the run's own link is used |
 | `FORMR_WORKSPACE_DIR` | Optional; default `formr` |

@@ -32,7 +32,7 @@ def load_structure(path: Path, run: str, prefix: str = "") -> dict:
 
 async def upload(client, run: str, structure: dict) -> list[str]:
     """Create (or replace) the run and return what formr did not create."""
-    from formr_mcp.validation import missing_after_upload
+    from formr_mcp.validation import apply_survey_settings, missing_after_upload
 
     if not await client.get_runs(run):
         await client.create_run(run)
@@ -41,7 +41,8 @@ async def upload(client, run: str, structure: dict) -> list[str]:
                 if k in ("cron_active", "custom_r", "expire_cookie", "public")}
     if settings:
         await client.patch_run(run, settings)
-    return missing_after_upload(structure, await client.get_run_structure(run))
+    stored = await client.get_run_structure(run)
+    return missing_after_upload(structure, stored) + await apply_survey_settings(client, structure, stored)
 
 
 async def add_participants(client, run: str, scenarios: list[dict]) -> list[str]:

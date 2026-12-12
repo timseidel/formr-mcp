@@ -30,7 +30,7 @@ from formr_mcp.client import FormrClient, FormrClientError  # noqa: E402
 from formr_mcp.editing import renormalize_positions as editing_renormalize  # noqa: E402
 from formr_mcp.summarize import summarize_run_structure  # noqa: E402
 from formr_mcp.utils import run_filepath, validate_run_name  # noqa: E402
-from formr_mcp.validation import missing_after_upload, validate_structure  # noqa: E402
+from formr_mcp.validation import apply_survey_settings, missing_after_upload, validate_structure  # noqa: E402
 
 RunName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{2,254}$", min_length=3, max_length=255)]
 
@@ -68,7 +68,7 @@ DATA POLICY: participant data may be pulled for development and pretests.
     when the project ends.
 
 SETUP: .env with FORMR_BASE_URL, FORMR_CLIENT_ID, FORMR_CLIENT_SECRET (scopes: run:read
-run:write survey:read data:read session:read session:write). Auth errors mean .env is
+run:write survey:read survey:write data:read session:read session:write). Auth errors mean .env is
 missing or wrong."""
 
 
@@ -282,7 +282,15 @@ async def update_run_structure_from_file(name: RunName, ctx: Context = None) -> 
             + "\n".join(f"  - {p}" for p in problems)
             + "\nformr shows its reason on the survey's page in the formr admin (and in its "
               "error log). Fix run.json and upload again.")
-    return f"Run '{name}': uploaded ({len(result.get('units', []))} units)."
+    # formr keeps an existing survey's settings on import: set the changed ones directly.
+    left = await apply_survey_settings(client, structure, result)
+    done = f"Run '{name}': uploaded ({len(result.get('units', []))} units)."
+    if left:
+        return (done + "\nWARNING: formr keeps an existing survey's settings when a structure is "
+                "uploaded, and these could not be set:\n" + "\n".join(f"  - {x}" for x in left)
+                + "\nThe surveys run with their OLD settings. Add the survey:write scope to the API "
+                  "client (formr: Account -> API), or set them on the survey's page in the formr admin.")
+    return done
 
 
 @mcp.tool(annotations=READ)

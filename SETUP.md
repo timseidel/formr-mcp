@@ -28,7 +28,7 @@ Ask the user to:
 
 1. create an API client in their formr admin under **Account → API**
    (`<server>/admin/account#api`), with the scopes `run:read run:write survey:read
-   data:read session:read session:write`; one client per project, revoked when the
+   survey:write data:read session:read session:write`; one client per project, revoked when the
    project ends;
 2. open `.env` in their editor and fill in `FORMR_BASE_URL`, `FORMR_CLIENT_ID` and
    `FORMR_CLIENT_SECRET` themselves, so the secret never passes through the conversation.

@@ -13,12 +13,12 @@ import sys
 from pathlib import Path
 
 SERVER_NAME = "formr"  # distinct from a global "formr-mcp", which would shadow it
-REQUIRED_SCOPES = {"run:read", "run:write", "survey:read", "data:read", "session:read", "session:write"}
+REQUIRED_SCOPES = {"run:read", "run:write", "survey:read", "survey:write", "data:read", "session:read", "session:write"}
 ENV_TEMPLATE = """# formr server: your institution's formr, https://formr.org, or http://localhost (sandbox)
 FORMR_BASE_URL=https://formr.org
 # From formr: Account -> API (<server>/admin/account#api). One API client per project;
-# revoke it when the project ends. Scopes: run:read run:write survey:read data:read
-# session:read session:write
+# revoke it when the project ends. Scopes: run:read run:write survey:read survey:write
+# data:read session:read session:write
 FORMR_CLIENT_ID=
 FORMR_CLIENT_SECRET=
 # Optional: AgentMail inbox key, to check in tests that emails arrive

@@ -50,3 +50,28 @@ def test_other_errors_not_retried(monkeypatch):
     with pytest.raises(FormrClientError):
         asyncio.run(c.put_run_structure("my-run", {"units": []}))
     assert len(calls) == 1
+
+
+def test_settings_not_applied_and_patched():
+    """formr keeps an existing survey's settings on import; the upload sets them directly."""
+    import asyncio
+    from unittest.mock import AsyncMock
+    from formr_mcp.client import FormrClientError
+    from formr_mcp.validation import apply_survey_settings, settings_not_applied
+
+    def run(x, items=None):
+        return {"units": [{"type": "Survey", "position": 10, "survey_data": {
+            "name": "diary", "settings": x, "items": items or []}}]}
+
+    sent = run({"expire_invitation_after": 10, "expire_after": 0, "unknown_key": 5})
+    stored = run({"expire_invitation_after": 600, "expire_after": "0"})
+    assert settings_not_applied(sent, stored) == {"diary": {"expire_invitation_after": 10}}
+    assert settings_not_applied(sent, run({"expire_invitation_after": "10"})) == {}
+
+    client = AsyncMock()
+    assert asyncio.run(apply_survey_settings(client, sent, stored)) == []
+    client.patch_survey.assert_awaited_once_with("diary", {"expire_invitation_after": 10})
+
+    client.patch_survey.side_effect = FormrClientError("forbidden", 403)
+    left = asyncio.run(apply_survey_settings(client, sent, stored))
+    assert len(left) == 1 and "survey:write" in left[0] and "expire_invitation_after=10" in left[0]

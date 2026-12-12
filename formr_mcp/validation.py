@@ -396,3 +396,59 @@ def missing_after_upload(sent: dict, received: dict) -> list[str]:
         elif lost:
             problems.append(f"survey '{name}' lost items: {', '.join(lost)}")
     return problems
+
+
+# Survey settings PATCH /v1/surveys/{name} accepts (formr Api/V1/SurveyResource.php).
+SURVEY_SETTINGS = ("expire_after", "expire_invitation_after", "expire_invitation_grace",
+                   "maximum_number_displayed", "displayed_percentage_maximum", "add_percentage_points",
+                   "enable_instant_validation", "unlinked", "hide_results", "use_paging")
+
+
+def _setting(value):
+    if value is None or value == "":
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def settings_not_applied(sent: dict, received: dict) -> dict[str, dict]:
+    """Survey settings in the uploaded structure that formr did not store. A structure
+    import applies a survey's settings only when it creates the survey; for one that
+    exists it updates the items and keeps the old settings (SurveyStudy.php, v1.16.1)."""
+    def surveys(structure: dict) -> dict[str, dict]:
+        out: dict[str, dict] = {}
+        for unit in structure.get("units") or []:
+            sd = unit.get("survey_data") if isinstance(unit, dict) else None
+            if isinstance(sd, dict) and sd.get("name"):
+                out[sd["name"]] = sd.get("settings") or {}
+        return out
+
+    got = surveys(received)
+    diff: dict[str, dict] = {}
+    for name, settings in surveys(sent).items():
+        stored = got.get(name)
+        if stored is None:
+            continue
+        wrong = {k: v for k, v in settings.items()
+                 if k in SURVEY_SETTINGS and _setting(v) != _setting(stored.get(k))}
+        if wrong:
+            diff[name] = wrong
+    return diff
+
+
+async def apply_survey_settings(client, sent: dict, received: dict) -> list[str]:
+    """Set the survey settings an upload left at their old values; returns what is still
+    not applied, with formr's reason."""
+    from formr_mcp.client import FormrClientError
+
+    left = []
+    for survey, settings in settings_not_applied(sent, received).items():
+        try:
+            await client.patch_survey(survey, settings)
+        except FormrClientError as e:
+            reason = ("the API client lacks the survey:write scope" if e.status == 403 else str(e))
+            shown = ", ".join(f"{k}={v}" for k, v in settings.items())
+            left.append(f"survey '{survey}': {shown} not applied ({reason})")
+    return left
