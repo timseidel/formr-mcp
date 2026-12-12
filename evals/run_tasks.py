@@ -119,6 +119,9 @@ def run_agent(folder: Path, prompt: str, model: str, condition: str, timeout: in
 
 
 def grade(task: str, run: str, folder: Path) -> dict:
+    if not (TASKS / task / "acceptance").is_dir() and not (TASKS / task / "grade.json").exists():
+        # observation tasks (methods-*): reviewed by hand from the transcript and the run
+        return {"passed": 0, "total": 0, "pass": False, "grade_error": None, "graded": False}
     data_access = (TASKS / task / "grade.json").exists()
     grader = "grade_data_access.py" if data_access else "grade.py"
     proc = subprocess.run(["uv", "run", "--quiet", "--project", str(ROOT), "python",
@@ -258,7 +261,7 @@ def main() -> None:
             try:
                 r = fut.result()
                 print(f"[{n}/{len(jobs)}] {r['task']} {r['condition']}/{r['model']} #{r['trial']}: "
-                      f"{'PASS' if r['pass'] else 'fail'} {r['passed']}/{r['total']} "
+                      f"{'built' if r.get('graded') is False else 'PASS' if r['pass'] else 'fail'} {r['passed']}/{r['total']} "
                       f"{r['seconds'] // 60} min{' ERROR ' + str(r['error'])[:60] if r['error'] else ''}",
                       flush=True)
             except Exception as e:
