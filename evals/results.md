@@ -128,10 +128,15 @@ inbox was set up).
 
 \* one trial failed on a sandbox API error (500) and passed when re-graded.
 
-Every run passed, and none left real (non-test) sessions behind. These tasks no longer
-separate the conditions on correctness; the toolkit shows in time and cost (Sonnet: about
-half the time and 40–60 % of the cost). Hence the harder tasks below. Two things found in
-the transcripts:
+**The "without" columns are void.** The runner named each trial's run after the
+condition's first letter, and "with" and "without" share it: a without-agent used the same
+run name as the with-agent of the same model and trial number, which had run first, and
+found its finished run on the server (several transcripts show the 409 "already exists"
+and the agent reading the existing units). Fixed on 2026-12-12; the without-trials are
+re-run below. The "with" columns stand: those trials always ran first, on fresh runs.
+
+Every with-trial passed and none left real (non-test) sessions behind. Two things found
+in the transcripts:
 
 - An agent sent test emails to an invented address at a real provider (gmail.com) after
   formr refused `example.invalid`. `testing.md` now says never to do that and what to do
