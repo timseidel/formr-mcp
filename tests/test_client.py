@@ -75,3 +75,11 @@ def test_settings_not_applied_and_patched():
     client.patch_survey.side_effect = FormrClientError("forbidden", 403)
     left = asyncio.run(apply_survey_settings(client, sent, stored))
     assert len(left) == 1 and "survey:write" in left[0] and "expire_invitation_after=10" in left[0]
+
+
+def test_array_choices_are_refused():
+    from formr_mcp.validation import validate_structure
+    errs = validate_structure({"units": [{"type": "Survey", "position": 10, "survey_data": {
+        "name": "s1", "items": [{"type": "range", "name": "vas", "label": "VAS", "type_options": "0,100,1",
+                                 "choices": ["Very badly", "Very well"]}]}}]})
+    assert any("write 'choices' as an object" in e for e in errs)

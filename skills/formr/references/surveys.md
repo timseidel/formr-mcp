@@ -39,7 +39,7 @@ Each item in `items` is a JSON object with these fields:
 | `value` | No | string | Pre-set value, R expression, or `sticky` (remembers last value). |
 | `choice_list` | No | string/null | Reference to a named choice list (from `choices` on another item). |
 | `type_options` | No | string/null | Type-specific options (min,max,step, auto, maxlength, etc.). |
-| `choices` | No | object or array/null | Inline choices (see below). |
+| `choices` | No | object | Inline choices `{"value": "label"}` (see below). |
 | `block_order` | No | string | Block ordering field for randomization. |
 | `item_order` | No | int | Display order (1-indexed, sequential). |
 | `label_parsed` | No | string/null | HTML-parsed version of label. Set equal to `label` when creating; can be `null`. |
@@ -62,15 +62,10 @@ Choices can be specified in two formats:
 }
 ```
 
-**Array format** (legacy, values = labels):
-```json
-{
-    "type": "mc",
-    "name": "datenschutz",
-    "label": "Do you consent?",
-    "choices": ["nein", "ja"]
-}
-```
+Always write `choices` as an object: its keys are the values stored as answers. A JSON
+array is refused before upload: formr would store it with the values 0, 1, … (not the
+labels), and a `range` slider would show its labels on the wrong side. For `range` and
+`rating_button`, `{"1": "left label", "2": "right label"}`.
 
 When using `choice_list` instead of inline `choices`, reference another item's
 name or a shared list name:
@@ -287,7 +282,7 @@ When authoring items as JSON (via `survey_data`), these differences apply:
 |--------|-------------|------|
 | `type` + options | Inline: `number 1,100,1` | Separate: `"type":"number"`, `"type_options":"1,100,1"` |
 | `optional` | `*` = optional, `!` = force-required, empty = required | `1` = optional, `0`/absent = required |
-| Inline choices | `choice1..choice12` columns | `choices` object: `{"cat":"Cat","dog":"Dog"}` or array |
+| Inline choices | `choice1..choice12` columns | `choices` object: `{"cat":"Cat","dog":"Dog"}` |
 | Choices sheet | Separate "choices" sheet | Not needed — inline `choices` or `choice_list` reference |
 | Item order | `order` column (auto-assigned) | `item_order` field (int, 1-indexed) |
 | `class` | Column in spreadsheet | Same field, same CSS values |
@@ -305,7 +300,7 @@ When authoring items as JSON (via `survey_data`), these differences apply:
 | `showif` | No | R expression controlling visibility (e.g. `age >= 18`). |
 | `value` | No | Pre-set value, R expression, or `sticky` (remembers last value). |
 | `choice_list` | No | Reference to a named choice list defined by another item. |
-| `choices` | No | Inline choices as object `{"key":"Label"}` or array `["a","b"]`. |
+| `choices` | No | Inline choices as object `{"key":"Label"}`. |
 | `type_options` | No | Type-specific options (min, max, step, auto, maxlength, etc.). |
 | `item_order` | No | Integer display order (1-indexed). |
 | `block_order` | No | Block ordering field for randomization. |
@@ -442,6 +437,6 @@ When authoring JSON directly, always use the separate `type_options` and
 
 ### Choice Lists
 
-In JSON, define choices inline via the `choices` field (object or array)
+In JSON, define choices inline via the `choices` field (an object of value: label)
 or reference another item's choices via `choice_list`. There is no separate
 choices sheet — the `choices` field on any item serves as the definition.

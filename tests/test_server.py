@@ -182,6 +182,32 @@ class TestUpdateRunStructureFromFile:
         assert "uploaded (1 units)" in result
         mock_client.put_run_structure.assert_awaited_once()
 
+    def test_empty_custom_r_in_file_does_not_blank_the_server(self, tmp_path, monkeypatch):
+        # get_run_structure_to_file wrote custom_r "" before update_run_settings set it
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        filepath = server_mod.run_filepath("demo")
+        filepath.parent.mkdir(parents=True, exist_ok=True)
+        units = [{"type": "Survey", "position": 10, "survey_data": {"name": "s", "items": [
+            {"type": "note", "name": "n1", "label": "Welcome", "optional": 1}]}}]
+        filepath.write_text(json.dumps({"units": units, "settings": {"custom_r": "", "cron_active": 1}}))
+        mock_client = AsyncMock()
+        mock_client.get_run_structure.return_value = {"units": units, "settings": {"custom_r": "f <- function() 1"}}
+        monkeypatch.setattr(server_mod, "_client", lambda ctx: mock_client)
+        result = asyncio.run(server_mod.update_run_structure_from_file("demo", ctx=MagicMock()))
+        sent = mock_client.put_run_structure.await_args.args[1]
+        assert "custom_r" not in sent["settings"] and sent["settings"]["cron_active"] == 1
+        assert "Kept the server's custom_r" in result
+
+    def test_update_run_settings_writes_run_json(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        filepath = server_mod.run_filepath("demo")
+        filepath.parent.mkdir(parents=True, exist_ok=True)
+        filepath.write_text(json.dumps({"units": [], "settings": {"custom_r": ""}}))
+        mock_client = AsyncMock()
+        monkeypatch.setattr(server_mod, "_client", lambda ctx: mock_client)
+        asyncio.run(server_mod.update_run_settings("demo", {"custom_r": "g <- 2"}, ctx=MagicMock()))
+        assert json.loads(filepath.read_text())["settings"]["custom_r"] == "g <- 2"
+
     def test_upload_reports_survey_formr_left_empty(self, tmp_path, monkeypatch):
         monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
         filepath = server_mod.run_filepath("demo")

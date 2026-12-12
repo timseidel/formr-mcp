@@ -206,6 +206,15 @@ def validate_survey_data(survey_data: object, unit_label: str) -> list[str]:
         else:
             seen_names[item_name.lower()] = j
 
+        if isinstance(item.get("choices"), list):
+            # formr stores a list with keys 0, 1, ...: the answers' values are 0-based numbers
+            # (not the labels), and a range slider shows choices[1] on the left (probed v1.16.1).
+            errors.append(
+                f"{unit_label}: item '{item_name or j}': write 'choices' as an object of value: "
+                f"label, e.g. {{\"1\": \"first\", \"2\": \"second\"}} (range/rating_button: "
+                f"\"1\" = left label, \"2\" = right label). formr stores a list with the values 0, 1, ..."
+            )
+
         optional = item.get("optional")
         if optional is not None and (not isinstance(optional, int) or optional not in (0, 1)):
             errors.append(

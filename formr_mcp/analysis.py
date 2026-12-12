@@ -600,6 +600,19 @@ def _check_placeholders(units: list[dict]) -> list[dict]:
     findings = []
     for unit in units:
         utype, pos = unit.get("type", ""), unit.get("position", "?")
+        if utype == "External":
+            address = _text(unit.get("address"))
+            # R code (not a plain URL): formr fills only the address R returns; inside the
+            # code a placeholder is an opaque token (KnitPlaceholders, probed v1.16.1).
+            if re.search(r"\b(?:httr|curl|RCurl|GET|POST|PUT|request|download\.file|url)\s*(?:::|\()", address):
+                for m in dict.fromkeys(_PLACEHOLDER_RE.findall(address)):
+                    findings.append({
+                        "severity": "warning",
+                        "message": f"{{{{{m}}}}} in the R code of the External at position {pos}: formr fills "
+                                   f"placeholders only in the address R returns; what R does with it (an SMS "
+                                   f"text, a URL it calls) gets an opaque token. Use .formr$login_link in R.",
+                        "location": f"External at position {pos}"})
+            continue
         if utype in _PLACEHOLDER_UNITS:
             continue
         if utype == "Pause":
@@ -617,10 +630,33 @@ def _check_placeholders(units: list[dict]) -> list[dict]:
     return findings
 
 
+# An item's value is R: an unquoted time or date is arithmetic (08:00 is the sequence 8:0,
+# shown as "8"; probed on v1.16.1), not the text the author meant.
+_BARE_TIME_OR_DATE_RE = re.compile(r"^\s*(?:\d{1,2}:\d{2}(?::\d{2})?|\d{4}-\d{2}-\d{2})\s*$")
+
+
+def _check_item_values(units: list[dict]) -> list[dict]:
+    findings = []
+    for unit in units:
+        sd = unit.get("survey_data") if unit.get("type") == "Survey" else None
+        for item in (sd or {}).get("items", []) if isinstance(sd, dict) else []:
+            value = _text(item.get("value"))
+            if _BARE_TIME_OR_DATE_RE.match(value):
+                findings.append({
+                    "severity": "warning",
+                    "message": f"Item '{item.get('name')}' in survey '{sd.get('name')}' has the value "
+                               f"{value.strip()}, which formr evaluates as R (a time like 08:00 becomes 8, a "
+                               f"date is a subtraction). Write it as an R string: \"\\\"{value.strip()}\\\"\".",
+                    "location": f"Item '{item.get('name')}' value",
+                })
+    return findings
+
+
 def _check_common_mistakes(structure: dict) -> list[dict]:
     findings: list[dict] = []
     units = structure.get("units", [])
     findings.extend(_check_placeholders(units))
+    findings.extend(_check_item_values(units))
 
     for unit in units:
         pos = unit.get("position", "?")

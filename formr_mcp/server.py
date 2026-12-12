@@ -39,6 +39,10 @@ CLIENT_ID = os.getenv("FORMR_CLIENT_ID", "")
 CLIENT_SECRET = os.getenv("FORMR_CLIENT_SECRET", "")
 FLOWCHART_URL = os.getenv("FLOWCHART_URL", "https://formr-flowchart-test.tim-seidel.workers.dev")
 
+# Run settings holding text or code that an upload must not blank by accident.
+_TEXT_SETTINGS = ("custom_r", "custom_js", "custom_css", "description", "footer_text",
+                  "public_blurb", "privacy", "tos")
+
 VALID_SETTINGS = {
     "title", "description", "footer_text", "public_blurb",
     "privacy", "tos", "header_image_path", "custom_css", "custom_js",
@@ -219,6 +223,15 @@ async def update_run_settings(name: RunName, settings: dict, ctx: Context = None
         )
     client = (await _ready(ctx))
     await client.patch_run(name, settings)
+    # Keep formr/<name>/run.json in step: a later upload of the file sends its settings, and
+    # an empty custom_r there would undo this change.
+    filepath = run_filepath(name)
+    if filepath.exists():
+        with open(filepath, encoding="utf-8") as f:
+            local = json.load(f)
+        local.setdefault("settings", {}).update(settings)
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(local, f, indent=2, ensure_ascii=False)
     return await client.get_run(name)
 
 
@@ -273,6 +286,17 @@ async def update_run_structure_from_file(name: RunName, ctx: Context = None) -> 
     if errors:
         raise ValueError("Structure validation failed:\n" + "\n".join(f"  - {e}" for e in errors))
     client = (await _ready(ctx))
+    # An empty text setting in run.json (custom_r: "" from an export taken before custom_r
+    # was set) would blank the server's value: formr applies what is sent, keeps what isn't.
+    kept = []
+    local_settings = structure.get("settings") or {}
+    empty = [k for k in _TEXT_SETTINGS if k in local_settings and not str(local_settings[k] or "").strip()]
+    if empty:
+        server_settings = (await client.get_run_structure(name)).get("settings") or {}
+        for k in empty:
+            if str(server_settings.get(k) or "").strip():
+                local_settings.pop(k)
+                kept.append(k)
     await client.put_run_structure(name, structure)
     result = await client.get_run_structure(name)
     problems = missing_after_upload(structure, result)
@@ -285,6 +309,9 @@ async def update_run_structure_from_file(name: RunName, ctx: Context = None) -> 
     # formr keeps an existing survey's settings on import: set the changed ones directly.
     left = await apply_survey_settings(client, structure, result)
     done = f"Run '{name}': uploaded ({len(result.get('units', []))} units)."
+    if kept:
+        done += (f"\nKept the server's {', '.join(kept)}: run.json has it empty. Copy the current "
+                 f"value into run.json (get_run_structure_to_file), or clear it with update_run_settings.")
     if left:
         return (done + "\nWARNING: formr keeps an existing survey's settings when a structure is "
                 "uploaded, and these could not be set:\n" + "\n".join(f"  - {x}" for x in left)

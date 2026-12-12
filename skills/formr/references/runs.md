@@ -194,7 +194,9 @@ These are available in R code evaluated by OpenCPU:
 
 `{{login_link}}`, `{{login_url}}`, `{{login_code}}`, `{{settings_link}}`, `{{settings_url}}`,
 `{{logout_link}}`, `{{logout_url}}` are filled **only** in Email units (subject and body),
-External units (the address) and Page/Endpage bodies. Anywhere else (a Pause body, a survey
+External units (the address) and Page/Endpage bodies. In an External whose address is R
+code, only the address R returns is filled: a placeholder that R uses itself (in an SMS
+text it sends, a URL it calls) is an opaque token there; use `.formr$login_link` in R. Anywhere else (a Pause body, a survey
 item's label) the participant sees `{{login_link}}` as written. There, use R:
 ``[your personal link](`r .formr$login_link`)`` or `` `r .formr$login_code` ``
 (tested on formr v1.16.1). `analyze_run` warns about placeholders where they aren't filled.

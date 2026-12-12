@@ -32,6 +32,10 @@ always executes its `value` as R:
 | `ifelse(sex, "his", "her")` | Conditional text |
 | `now()` | Current timestamp |
 
+A fixed default is R too: write text, times and dates as R strings, e.g.
+`"value": "\"08:00\""`. Unquoted, `08:00` is the R sequence `8:0` and the field shows `8`
+(an empty time picker); `2026-12-12` is a subtraction. `analyze_run` warns about these.
+
 ### 3. Showif conditions
 
 The `showif` column controls item visibility. It's an R expression that must
@@ -87,7 +91,11 @@ is the position number to jump to on click (not display content).
 The `relative_to` field on Pause/Wait units is an **R expression** that determines
 when the pause expires:
 
-- Returns a **POSIXct timestamp** → pause expires at `timestamp + wait_minutes * 60`
+- Returns a **POSIXct timestamp** → pause expires at `timestamp + wait_minutes * 60`.
+  formr drops the time zone (run-semantics R-RVAL-2) and reads the clock time in the
+  server's zone: a time built in UTC ends an hour early on a server in Berlin (probed). Build
+  times in the server's local zone (`Sys.time()`, `as.POSIXct(x)` without `tz`), and check the
+  deadline in `test_session` history.
 - Returns **TRUE** → pause expires immediately
 - Returns **FALSE** → pause never expires (waits indefinitely)
 - If empty with `wait_minutes` set → defaults to `tail(survey_unit_sessions$created, 1)`
@@ -272,9 +280,10 @@ note labels, Page/Email bodies, and External code.
   (or scale stem) occur in that unit's own code, so `score(mysurvey)` hands the function a
   data frame without the item columns it reads inside. Write `score(mysurvey$item_1,
   mysurvey$item_2)` (or name the columns in the call some other way).
-- Edit it in the admin UI (Settings → R Functions) or via the MCP:
-  `update_run_settings(name, {"custom_r": "..."})`. It appears in the structure file as
-  `settings.custom_r`.
+- Keep it in `settings.custom_r` of `run.json` and upload it with the structure, so
+  `analyze_run` sees it too (its check for functions given a whole survey needs it).
+  `update_run_settings(name, {"custom_r": "..."})` also works and writes the value into
+  `run.json`; an upload never blanks a non-empty `custom_r` on the server.
 
 ```r
 # --- custom_r (defined once) ---

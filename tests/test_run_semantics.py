@@ -241,3 +241,11 @@ def test_computed_jump_targets_are_not_unreachable():
     ]
     msgs = [f["message"] for f in analyze_structure({"units": units, "settings": {"cron_active": 1}})]
     assert not any("unreachable" in m for m in msgs), msgs
+
+
+def test_placeholder_used_inside_external_r_code():
+    from formr_mcp.analysis import _check_placeholders
+    units = [{"type": "External", "position": 80,
+              "address": 'ok <- httr::GET(sms_url, query = list(text = "{{login_link}}"))\nFALSE'},
+             {"type": "External", "position": 90, "address": 'paste0("https://x.org/?c=", "{{login_code}}")'}]
+    assert [f["location"] for f in _check_placeholders(units)] == ["External at position 80"]
