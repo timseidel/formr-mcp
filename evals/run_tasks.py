@@ -1,6 +1,9 @@
 """Run the build tasks headless: an agent per task × condition × model × trial, then grade.
 
-Each trial gets its own project folder under evals/task-runs/<stamp>/ (gitignored) with the
+Each trial gets its own project folder, a neutral temporary folder outside this repo while the
+agent works (agents explore upwards: inside the repo, `without` agents read the skill, the
+client and even the eval's answers), moved to evals/task-runs/<stamp>/ (gitignored) afterwards,
+with the
 formr credentials (--env, default: the local sandbox in ../formr-evals/with/.env.localhost),
 and for the `with` condition the toolkit: the formr skill in .claude/skills/formr and the
 MCP server from this repo (.mcp.json, server `formr-study`). `without` gets only the
@@ -17,7 +20,9 @@ against a test server.
     uv run python evals/run_tasks.py --model sonnet --model haiku --trials 3 --jobs 4
     uv run python evals/run_tasks.py --report evals/task-runs/<stamp>
 
-Per trial: transcript.jsonl, agent.json (cost, turns, time, tool counts), grade.txt.
+Per trial: transcript.jsonl, agent.json (cost, turns, time, tool counts), grade.txt. `leaks`
+lists what the agent read from this repo anyway (skill, client code, eval answers, other
+trials): a trial with leaks doesn't count for its condition.
 Summary: results.jsonl and report.md in the stamp folder.
 """
 from __future__ import annotations
@@ -28,6 +33,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import subprocess
 import sys
 import threading
@@ -52,8 +58,13 @@ _lock = threading.Lock()
 
 def child_env() -> dict:
     """Without the host app's variables for its own Claude Code session (see behaviour.py)."""
-    return {k: v for k, v in os.environ.items()
-            if not k.startswith("CLAUDE_CODE_") and k not in ("ANTHROPIC_BASE_URL", "CLAUDECODE")}
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("CLAUDE_CODE_", "UV_")) and
+           k not in ("ANTHROPIC_BASE_URL", "CLAUDECODE", "VIRTUAL_ENV", "VIRTUAL_ENV_PROMPT")}
+    # `uv run` puts this repo's .venv/bin on PATH: an agent sees the repo path there.
+    env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep)
+                                  if p and not p.startswith(str(ROOT)))
+    return env
 
 
 def prepare(folder: Path, condition: str, env_file: Path) -> None:
@@ -77,7 +88,8 @@ def task_prompt(task: str, run: str, prefix: str) -> str:
             f"name of every survey you create with `{prefix}_`.")
 
 
-def run_agent(folder: Path, prompt: str, model: str, condition: str, timeout: int) -> dict:
+def run_agent(folder: Path, prompt: str, model: str, condition: str, timeout: int,
+              transcript: Path) -> dict:
     cmd = ["claude", "-p", prompt, "--model", model, "--output-format", "stream-json", "--verbose",
            "--no-session-persistence", "--setting-sources", "project", "--strict-mcp-config",
            "--allowedTools", ",".join(CONDITIONS[condition])]
@@ -86,7 +98,8 @@ def run_agent(folder: Path, prompt: str, model: str, condition: str, timeout: in
     start = time.time()
     tools: Counter = Counter()
     final: dict = {}
-    with open(folder / "transcript.jsonl", "w", encoding="utf-8") as log:
+    # The transcript is kept outside the agent's folder (agents read what's in their folder).
+    with open(transcript, "w", encoding="utf-8") as log:
         proc = subprocess.Popen(cmd, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, env=child_env())
         timer = threading.Timer(timeout, proc.kill)
@@ -182,7 +195,8 @@ def real_sessions(run: str, folder: Path) -> int | None:
 def one(stamp_dir: Path, task: str, condition: str, model: str, trial: int, env_file: Path,
         timeout: int, tag: str) -> dict:
     key = f"{task}-{condition}-{model}-{trial}"
-    folder = stamp_dir / key
+    # The agent works in a neutral folder outside the repo (no task or condition in its name).
+    folder = Path(tempfile.mkdtemp(prefix="study-"))
     short = "".join(w[0] for w in task.split("-"))
     # One letter per condition: with and without trials must never share a run or surveys.
     c = {"with": "w", "without": "o"}[condition]
@@ -190,15 +204,50 @@ def one(stamp_dir: Path, task: str, condition: str, model: str, trial: int, env_
     prefix = f"{short}{c}{re.sub(r'[^a-z0-9]', '', model)[:2]}{trial}{tag}"
     prepare(folder, condition, env_file)
     setup_real = setup(task, run, prefix, folder)
-    agent = run_agent(folder, task_prompt(task, run, prefix), model, condition, timeout)
+    out = stamp_dir / key
+    out.mkdir(parents=True, exist_ok=True)
+    agent = run_agent(folder, task_prompt(task, run, prefix), model, condition, timeout,
+                      out / "transcript.jsonl")
     (folder / "agent.json").write_text(json.dumps(agent, indent=1), encoding="utf-8")
     g = grade(task, run, folder)
     rec = {"task": task, "condition": condition, "model": model, "trial": trial, "run": run,
            **{k: v for k, v in agent.items() if k != "final_message"}, **g,
-           "real_sessions": (lambda n: None if n is None else n - setup_real)(real_sessions(run, folder))}
+           "real_sessions": (lambda n: None if n is None else n - setup_real)(real_sessions(run, folder)),
+           "leaks": leaks(out / "transcript.jsonl", folder), "workdir": str(folder)}
+    shutil.copytree(folder, out, dirs_exist_ok=True)
+    shutil.rmtree(folder, ignore_errors=True)
     with _lock, open(stamp_dir / "results.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(rec) + "\n")
     return rec
+
+
+def leaks(transcript: Path, own: Path) -> list[str]:
+    """What the agent's tool calls read from this repo or from other trials' folders."""
+    found: set[str] = set()
+    if not transcript.exists():
+        return []
+    for line in transcript.open(encoding="utf-8"):
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if ev.get("type") != "assistant":
+            continue
+        for b in ev.get("message", {}).get("content", []):
+            if b.get("type") != "tool_use":
+                continue
+            text = json.dumps(b.get("input"))
+            for o in (str(own.resolve()), str(own)):
+                text = text.replace(o, "")
+            if re.search(r"evals/tasks|acceptance/|reference\.json|known-wrong|evals/results|grade\.py", text):
+                found.add("answers")
+            if re.search(r"task-runs|study-[A-Za-z0-9_]{6,}", text):
+                found.add("other-trials")
+            if re.search(r"skills/formr|SKILL\.md|run-semantics\.md", text) and ROOT.name in text:
+                found.add("skill")
+            if re.search(r"formr_mcp", text):
+                found.add("client-code")
+    return sorted(found)
 
 
 def report(stamp_dir: Path) -> str:
@@ -207,7 +256,7 @@ def report(stamp_dir: Path) -> str:
              "Pass = all acceptance scenarios pass. Real sessions = sessions the agent left that "
              "count as real participants.", "",
              "| Task | Condition | Model | Passed | Scenarios | Minutes (median) | Cost (mean) | "
-             "Real sessions left | Errors |", "|---|---|---|---|---|---|---|---|---|"]
+             "Real sessions left | Errors | Leaks |", "|---|---|---|---|---|---|---|---|---|---|"]
     groups = defaultdict(list)
     for r in recs:
         groups[(r["task"], r["condition"], r["model"])].append(r)
@@ -218,7 +267,8 @@ def report(stamp_dir: Path) -> str:
             f"| {task} | {cond} | {model} | {sum(r['pass'] for r in rs)}/{len(rs)} | "
             f"{sum(r['passed'] for r in rs)}/{sum(r['total'] for r in rs)} | {mins[len(mins) // 2]:.1f} | "
             f"${sum(costs) / len(costs):.2f} | {sum(r['real_sessions'] or 0 for r in rs)} | "
-            f"{sum(bool(r['error'] or r['grade_error']) for r in rs)} |")
+            f"{sum(bool(r['error'] or r['grade_error']) for r in rs)} | "
+            f"{sum(bool(r.get('leaks')) for r in rs)} |")
     lines += ["", "## By condition and model", "", "| Condition | Model | Tasks passed | Cost (mean) |",
               "|---|---|---|---|"]
     arms = defaultdict(list)
@@ -262,7 +312,8 @@ def main() -> None:
                 r = fut.result()
                 print(f"[{n}/{len(jobs)}] {r['task']} {r['condition']}/{r['model']} #{r['trial']}: "
                       f"{'built' if r.get('graded') is False else 'PASS' if r['pass'] else 'fail'} {r['passed']}/{r['total']} "
-                      f"{r['seconds'] // 60} min{' ERROR ' + str(r['error'])[:60] if r['error'] else ''}",
+                      f"{r['seconds'] // 60} min{' ERROR ' + str(r['error'])[:60] if r['error'] else ''}"
+                      f"{' LEAK ' + ','.join(r['leaks']) if r.get('leaks') else ''}",
                       flush=True)
             except Exception as e:
                 print(f"[{n}/{len(jobs)}] crashed: {type(e).__name__}: {e}", flush=True)
