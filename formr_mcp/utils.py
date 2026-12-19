@@ -8,7 +8,7 @@ FORMR_WORKSPACE_DIR)::
       access.log            # one line per participant-data pull
       <run-name>/
         run.json            # the run structure (edit this)
-        run.json.bak        # previous version, made on fetch/save
+        run.json.bak        # previous version: what a fetch replaced (if it differed) or a save
         scenarios/*.json    # scenario tests (see scenarios.py)
         data/               # pulled results (gitignored)
 

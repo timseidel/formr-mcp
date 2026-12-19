@@ -235,8 +235,8 @@ def _errors(html: str) -> str:
 AGENTMAIL_API = "https://api.agentmail.to/v0"
 
 
-async def _wait_for_email(spec: dict, since: dt.datetime) -> tuple[bool, str]:
-    key = os.getenv("AGENTMAIL_API_KEY")
+async def _wait_for_email(spec: dict, since: dt.datetime, key: str | None = None) -> tuple[bool, str]:
+    key = key or os.getenv("AGENTMAIL_API_KEY")
     if not key:
         return False, "expect_email needs AGENTMAIL_API_KEY (an AgentMail inbox key) in .env"
     local, _, domain = spec["to"].partition("@")
@@ -427,7 +427,8 @@ async def run_scenario(client: FormrClient, run: str, scenario: dict,
                     break
                 log.append(f"{i}. expect {arg} ✓")
             elif kind == "expect_email":
-                good, msg = await _wait_for_email(arg, started)
+                key = getattr(client, "agentmail_key", None)  # the project's own, if it has one
+                good, msg = await _wait_for_email(arg, started, key if isinstance(key, str) else None)
                 log.append(f"{i}. expect_email {'✓ ' if good else 'FAILED: '}{msg}")
                 if not good:
                     ok = False

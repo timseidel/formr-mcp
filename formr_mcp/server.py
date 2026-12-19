@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import os
 import webbrowser
@@ -10,6 +11,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, AsyncIterator, Literal
 
+import httpx
 from dotenv import dotenv_values, load_dotenv
 from pydantic import Field
 
@@ -18,6 +20,7 @@ load_dotenv(Path.cwd() / ".env")
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from mcp.server.fastmcp import FastMCP  # noqa: E402
+from mcp.server.fastmcp.exceptions import ToolError  # noqa: E402
 from mcp.server.fastmcp.server import Context  # noqa: E402
 from mcp.types import ClientCapabilities, RootsCapability, ToolAnnotations  # noqa: E402
 
@@ -25,7 +28,7 @@ from formr_mcp import data as data_mod  # noqa: E402
 from formr_mcp import utils  # noqa: E402
 from formr_mcp import scenarios as scen  # noqa: E402
 from formr_mcp.analysis import analyze_run as run_analysis  # noqa: E402
-from formr_mcp.auth import check_credentials  # noqa: E402
+from formr_mcp.auth import AuthError, check_credentials  # noqa: E402
 from formr_mcp.client import FormrClient, FormrClientError  # noqa: E402
 from formr_mcp.editing import renormalize_positions as editing_renormalize  # noqa: E402
 from formr_mcp.summarize import summarize_run_structure  # noqa: E402
@@ -91,18 +94,44 @@ async def lifespan(server: FastMCP) -> AsyncIterator[FormrClient]:
 
 mcp = FastMCP("formr-mcp", lifespan=lifespan, instructions=INSTRUCTIONS)
 
+# readOnlyHint lets a client skip its approval prompt: only for tools that change nothing,
+# neither on the server nor in the study folder.
 READ = ToolAnnotations(readOnlyHint=True)
 WRITE = ToolAnnotations(destructiveHint=False, idempotentHint=False, openWorldHint=False)
 
+# Failures an agent can act on (bad input, a missing file, formr's answer, no connection).
+_EXPECTED = (ValueError, OSError, FormrClientError, AuthError, httpx.HTTPError)
 
 
+def _message(e: Exception) -> str:
+    if isinstance(e, httpx.TimeoutException):  # its own text is empty
+        return (f"The server did not answer in time ({type(e).__name__}). The request may "
+                "still have gone through: check before repeating a change.")
+    return str(e) or type(e).__name__
+
+
+def tool(**kwargs):
+    """Register a tool (like mcp.tool) whose expected failures are raised as ToolError.
+    A ToolError's message is what the agent reads; newer MCP SDKs replace the message of
+    any other exception with a generic one. The module keeps the plain function."""
+    def register(fn):
+        @functools.wraps(fn)
+        async def run(*args, **kw):
+            try:
+                return await fn(*args, **kw)
+            except _EXPECTED as e:
+                raise ToolError(_message(e)) from e
+        mcp.tool(**kwargs)(run)
+        return fn
+    return register
 
 
 def _client(ctx: Context) -> FormrClient:
     return ctx.request_context.lifespan_context
 
 
-_project_clients: dict[Path, FormrClient] = {}
+# project folder → (its .env as last read, the client for it)
+_project_clients: dict[Path, tuple[tuple[int, int] | None, FormrClient]] = {}
 
 
 def _root_path(uri: str) -> Path | None:
@@ -128,7 +157,7 @@ async def _project_folder(ctx: Context) -> Path:
         pass
     cwd = Path.cwd()
     if cwd == Path("/") or not os.access(cwd, os.W_OK):
-        raise RuntimeError(
+        raise ToolError(
             "formr-mcp doesn't know your project folder: the client sent no roots and the "
             f"server runs in {cwd}. Start the server in the project folder, or set "
             "FORMR_WORKSPACE_DIR to <project>/formr in its environment.")
@@ -144,23 +173,31 @@ async def _ready(ctx: Context) -> FormrClient:
         return client  # explicitly configured
     project = await _project_folder(ctx)
     utils.use_workspace(project / "formr")
-    if project not in _project_clients:
-        env = dotenv_values(project / ".env") if (project / ".env").exists() else {}
-        if env.get("FORMR_BASE_URL") and env.get("FORMR_CLIENT_ID") and env.get("FORMR_CLIENT_SECRET"):
-            if env.get("AGENTMAIL_API_KEY"):
-                os.environ["AGENTMAIL_API_KEY"] = env["AGENTMAIL_API_KEY"]
-            if "FORMR_API_PREFIX" in env:
-                os.environ["FORMR_API_PREFIX"] = env["FORMR_API_PREFIX"] or ""
-            _project_clients[project] = FormrClient(
-                env["FORMR_BASE_URL"], env["FORMR_CLIENT_ID"], env["FORMR_CLIENT_SECRET"])
-        else:
-            _project_clients[project] = client
-    return _project_clients[project]
+    env_file = project / ".env"
+    try:
+        st = env_file.stat()
+        seen = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        seen = None
+    cached = _project_clients.get(project)
+    if cached and cached[0] == seen:
+        return cached[1]
+    # First call for this project, or its .env changed (credentials filled in or replaced):
+    # read it again. A replaced client is left open for calls still using it.
+    env = dotenv_values(env_file) if seen else {}
+    if env.get("FORMR_BASE_URL") and env.get("FORMR_CLIENT_ID") and env.get("FORMR_CLIENT_SECRET"):
+        # The API prefix and the AgentMail key stay with this project's client.
+        client = FormrClient(
+            env["FORMR_BASE_URL"], env["FORMR_CLIENT_ID"], env["FORMR_CLIENT_SECRET"],
+            api_prefix=(env["FORMR_API_PREFIX"] or "") if "FORMR_API_PREFIX" in env else None,
+            agentmail_key=env.get("AGENTMAIL_API_KEY") or None)
+    _project_clients[project] = (seen, client)
+    return client
 
 
 # ── account and runs ──────────────────────────────────────────────────
 
-@mcp.tool(annotations=READ)
+@tool(annotations=READ)
 async def whoami(ctx: Context = None) -> dict:
     """Check the connection: the authenticated user, the server, and the token's scopes."""
     me = await (await _ready(ctx)).get_user_me()
@@ -170,7 +207,7 @@ async def whoami(ctx: Context = None) -> dict:
             **{k: me.get(k) for k in keep if k in me}}
 
 
-@mcp.tool(annotations=READ)
+@tool(annotations=READ)
 async def list_runs(name: RunName | None = None, ctx: Context = None) -> list[dict]:
     """List your runs, or get one run (with its settings) by exact name: [] if there is none."""
     if name is not None:
@@ -184,14 +221,14 @@ async def list_runs(name: RunName | None = None, ctx: Context = None) -> list[di
     return await (await _ready(ctx)).get_runs()
 
 
-@mcp.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
+@tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
 async def create_run(name: RunName, ctx: Context = None) -> dict:
     """Create an empty run (name: a-z, 0-9, hyphens, 3-255 chars, starts with a letter)."""
     validate_run_name(name)
     return await (await _ready(ctx)).create_run(name)
 
 
-@mcp.tool(annotations=ToolAnnotations(destructiveHint=True, idempotentHint=False, openWorldHint=False))
+@tool(annotations=ToolAnnotations(destructiveHint=True, idempotentHint=False, openWorldHint=False))
 async def delete_run(name: RunName, ctx: Context = None) -> str:
     """Permanently delete a run and ALL its data. Confirm with the user first."""
     validate_run_name(name)
@@ -199,7 +236,7 @@ async def delete_run(name: RunName, ctx: Context = None) -> str:
     return f"Run '{name}' has been deleted."
 
 
-@mcp.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
+@tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
 async def update_run_settings(name: RunName, settings: dict, ctx: Context = None) -> dict:
     """Change run settings; pass only what changes. Keys: title, description, public
     (0 = test only, 2 = anyone with the link), locked, custom_css, custom_js, custom_r
@@ -237,20 +274,30 @@ async def update_run_settings(name: RunName, settings: dict, ctx: Context = None
 
 # ── structure: fetch, check, upload ───────────────────────────────────
 
-@mcp.tool(annotations=READ)
+@tool(annotations=WRITE)
 async def get_run_structure_to_file(name: RunName, ctx: Context = None) -> str:
-    """Download the run structure to formr/<name>/run.json (previous copy → run.json.bak).
-    Returns a one-line summary; read or edit the file itself."""
+    """Download the run structure to formr/<name>/run.json, replacing the local file (if it
+    differs from the server's, it is kept as run.json.bak). Returns a one-line summary;
+    read or edit the file itself."""
     validate_run_name(name)
-    await _ready(ctx)
+    client = await _ready(ctx)
     filepath = run_filepath(name)
     bak = filepath.with_suffix(".json.bak")
-    structure = await (await _ready(ctx)).get_run_structure(name)
+    structure = await client.get_run_structure(name)
+    kept = False
     if filepath.exists():
-        os.replace(filepath, bak)
+        try:
+            same = json.loads(filepath.read_text(encoding="utf-8")) == structure
+        except ValueError:
+            same = False
+        # Only a local file that differs becomes the backup: fetching twice must not
+        # replace a backup of local edits with a copy of the server's structure.
+        if not same:
+            os.replace(filepath, bak)
+            kept = True
     with open(filepath, "w", encoding="utf-8") as f:
         json.dump(structure, f, indent=2, ensure_ascii=False)
-    note = f" (previous version in {bak.name})" if bak.exists() else ""
+    note = f" (the local file differed: it is kept as {bak.name})" if kept else ""
     return f"Run '{name}': wrote {len(structure.get('units', []))} units to {filepath}{note}"
 
 
@@ -267,7 +314,7 @@ def _normalize_survey_choices(structure: dict) -> None:
                             item["choice_list"] = item["name"]
 
 
-@mcp.tool(annotations=WRITE)
+@tool(annotations=ToolAnnotations(destructiveHint=True, idempotentHint=False, openWorldHint=False))
 async def update_run_structure_from_file(name: RunName, ctx: Context = None) -> str:
     """Validate formr/<name>/run.json and upload it, replacing the run's structure.
     Returns validation errors to fix, or a summary on success."""
@@ -320,7 +367,7 @@ async def update_run_structure_from_file(name: RunName, ctx: Context = None) -> 
     return done
 
 
-@mcp.tool(annotations=READ)
+@tool(annotations=READ)
 async def summarize_run(name: RunName, detail: Literal["units", "items"] = "items", ctx: Context = None) -> str:
     """Readable overview of formr/<name>/run.json: units, conditions and (detail='items')
     survey items, HTML stripped. Cheaper than reading a large run.json."""
@@ -329,17 +376,19 @@ async def summarize_run(name: RunName, detail: Literal["units", "items"] = "item
     return summarize_run_structure(name, detail=detail)
 
 
-@mcp.tool(annotations=READ)
+@tool(annotations=READ)
 async def analyze_run(name: RunName, ctx: Context = None) -> str:
     """Fast static checks of formr/<name>/run.json: R syntax (if R is installed), references
     to unknown surveys/items, branch targets, unreachable units, common mistakes. Reports
     only problems. Static checks cannot tell how formr behaves; run_scenarios can."""
     validate_run_name(name)
     await _ready(ctx)
-    return run_analysis(name)
+    # R can take up to a minute: in a thread (which sees this call's study folder), so the
+    # server keeps answering other requests.
+    return await asyncio.to_thread(run_analysis, name)
 
 
-@mcp.tool(annotations=WRITE)
+@tool(annotations=WRITE)
 async def renormalize_positions(name: RunName, spacing: Annotated[int, Field(ge=1)] = 10, ctx: Context = None) -> str:
     """Renumber units in formr/<name>/run.json to spacing, 2*spacing, … in their current
     order, updating every if_true and Wait body reference. Use after inserting units at
@@ -351,7 +400,7 @@ async def renormalize_positions(name: RunName, spacing: Annotated[int, Field(ge=
 
 # ── testing on the real engine ────────────────────────────────────────
 
-@mcp.tool(annotations=WRITE)
+@tool(annotations=WRITE)
 async def run_scenarios(name: RunName, scenario: str | None = None, ctx: Context = None) -> str:
     """Run scenario tests from formr/<name>/scenarios/*.json (or just `scenario`) against the
     server: each one walks a NEW test session through the real engine (answers survey pages,
@@ -361,7 +410,7 @@ async def run_scenarios(name: RunName, scenario: str | None = None, ctx: Context
     return await scen.run_scenarios((await _ready(ctx)), name, scenario)
 
 
-@mcp.tool(annotations=WRITE)
+@tool(annotations=WRITE)
 async def test_session(
     name: RunName,
     action: Literal["create", "status", "move_to", "execute", "advance", "history"],
@@ -405,7 +454,7 @@ async def test_session(
 
 # ── data ──────────────────────────────────────────────────────────────
 
-@mcp.tool(annotations=READ)
+@tool(annotations=READ)
 async def run_sessions(name: RunName, ctx: Context = None) -> str:
     """Where participants are: session counts per position, split test/real and
     active/ended. Good for monitoring a live run and finding drop-off points."""
@@ -413,7 +462,7 @@ async def run_sessions(name: RunName, ctx: Context = None) -> str:
     return await data_mod.session_overview((await _ready(ctx)), name)
 
 
-@mcp.tool(annotations=READ)
+@tool(annotations=WRITE)  # writes participant data to files: never without the client's prompt
 async def pull_results(
     name: RunName,
     include_real: bool = False,
@@ -430,7 +479,7 @@ async def pull_results(
 
 # ── visual ────────────────────────────────────────────────────────────
 
-@mcp.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=False, openWorldHint=True))
+@tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=False, openWorldHint=True))
 async def open_flowchart(name: RunName, ctx: Context = None) -> str:
     """Open an interactive flowchart of formr/<name>/run.json in the browser. Uploads the
     structure (no participant data) to the formr Flowchart Generator; link expires in 24h."""

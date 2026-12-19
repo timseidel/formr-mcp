@@ -163,7 +163,8 @@ def _env_values(folder: Path) -> dict[str, str]:
 
 async def _connect(env: dict[str, str]) -> tuple[bool, str, set[str]]:
     from formr_mcp.client import FormrClient
-    client = FormrClient(env["FORMR_BASE_URL"], env["FORMR_CLIENT_ID"], env["FORMR_CLIENT_SECRET"])
+    client = FormrClient(env["FORMR_BASE_URL"], env["FORMR_CLIENT_ID"], env["FORMR_CLIENT_SECRET"],
+                         api_prefix=env.get("FORMR_API_PREFIX"))  # None: auto-detect
     try:
         me = await client.get_user_me()
         scopes = set(me.get("scopes") or [])
@@ -198,9 +199,7 @@ def doctor(folder: Path) -> tuple[bool, list[str]]:
     line(not missing, ".env has formr credentials" if not missing else f".env is missing {', '.join(missing)}",
          "create an API client in formr (Account → API) and paste its values into .env yourself")
     if not missing:
-        os.environ.pop("FORMR_API_PREFIX", None)  # auto-detect unless .env sets it
-        if "FORMR_API_PREFIX" in env:
-            os.environ["FORMR_API_PREFIX"] = env["FORMR_API_PREFIX"]
+        os.environ.pop("FORMR_API_PREFIX", None)  # auto-detect unless .env sets it (_connect)
         good, msg, scopes = asyncio.run(_connect(env))
         version = server_version(env["FORMR_BASE_URL"])
         if good:

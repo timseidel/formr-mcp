@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from typing import Any
 from urllib.parse import urljoin, quote
 
 import httpx
 
 from formr_mcp.utils import validate_run_name
-from .auth import AuthError, OAuthToken, api_path, get_token
+from .auth import OAuthToken, api_path, get_token
 
 
 class FormrClientError(Exception):
@@ -24,10 +23,17 @@ class FormrClient:
         client_id: str,
         client_secret: str,
         http_client: httpx.AsyncClient | None = None,
+        api_prefix: str | None = None,
+        agentmail_key: str | None = None,
     ):
         self.base_url = base_url.rstrip("/") + "/"
         self.client_id = client_id
         self.client_secret = client_secret
+        # Per client, not per process: None = FORMR_API_PREFIX if set, else detected with
+        # the first token (auth.get_token) and kept here.
+        self.api_prefix = api_prefix
+        # AgentMail inbox key for scenarios' expect_email; None = AGENTMAIL_API_KEY.
+        self.agentmail_key = agentmail_key
         self._http = http_client or httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=15.0))
         self._token: OAuthToken | None = None
         self._owns_http = http_client is None
@@ -49,7 +55,9 @@ class FormrClient:
                 self.client_id,
                 self.client_secret,
                 self._http,
+                api_prefix=self.api_prefix,
             )
+            self.api_prefix = self._token.api_prefix
         return self._token.access_token
 
     async def request(
@@ -61,7 +69,7 @@ class FormrClient:
         **kwargs: Any,
     ) -> Any:
         token = await self._ensure_token()  # first: it may detect the API prefix
-        url = urljoin(self.base_url, api_path(path))
+        url = urljoin(self.base_url, api_path(path, self.api_prefix))
         headers = kwargs.pop("headers", {})
         headers["Authorization"] = f"Bearer {token}"
 

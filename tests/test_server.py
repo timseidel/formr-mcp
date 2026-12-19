@@ -266,3 +266,67 @@ class TestListRuns:
         monkeypatch.setattr(server_mod, "_client", lambda ctx: mock_client)
         with pytest.raises(server_mod.FormrClientError):
             asyncio.run(server_mod.list_runs("x-run", ctx=MagicMock()))
+
+
+class TestBackupOfLocalEdits:
+    def test_second_fetch_keeps_the_backup_of_local_edits(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        filepath = server_mod.run_filepath("demo")
+        filepath.write_text('{"units": [], "edited": true}')  # not uploaded yet
+        mock_client = AsyncMock()
+        mock_client.get_run_structure.return_value = {"units": []}
+        monkeypatch.setattr(server_mod, "_client", lambda ctx: mock_client)
+
+        first = asyncio.run(server_mod.get_run_structure_to_file("demo", ctx=MagicMock()))
+        second = asyncio.run(server_mod.get_run_structure_to_file("demo", ctx=MagicMock()))
+
+        bak = filepath.with_suffix(".json.bak")
+        assert json.loads(bak.read_text()) == {"units": [], "edited": True}
+        assert "run.json.bak" in first and "run.json.bak" not in second
+
+
+class TestToolRegistration:
+    def _tools(self):
+        return {t.name: t for t in asyncio.run(server_mod.mcp.list_tools())}
+
+    def test_tools_that_write_are_not_marked_read_only(self):
+        tools = self._tools()
+        read_only = {n for n, t in tools.items() if t.annotations and t.annotations.readOnlyHint}
+        assert read_only == {"whoami", "list_runs", "summarize_run", "analyze_run", "run_sessions"}
+        assert tools["update_run_structure_from_file"].annotations.destructiveHint is True
+        assert tools["delete_run"].annotations.destructiveHint is True
+
+    def test_registered_tools_keep_their_schema(self):
+        tool = self._tools()["test_session"]
+        assert set(tool.inputSchema["properties"]) == {"name", "action", "code", "position"}  # no ctx
+        assert tool.description.startswith("Drive one test session")
+
+    def _call(self, name, args):
+        with pytest.raises(Exception) as err:
+            asyncio.run(server_mod.mcp.call_tool(name, args))
+        return err.value
+
+    def test_expected_failure_is_a_tool_error_with_its_message(self, tmp_path, monkeypatch):
+        from mcp.server.fastmcp.exceptions import ToolError
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        monkeypatch.setattr(server_mod, "_client", lambda ctx: AsyncMock())
+        err = self._call("update_run_structure_from_file", {"name": "nonexistent"})
+        raised = err.__cause__  # what the tool itself raised, before the SDK wrapped it
+        assert isinstance(raised, ToolError) and "No local file" in str(raised)
+        assert isinstance(raised.__cause__, FileNotFoundError)
+
+    def test_timeout_gets_a_message(self, tmp_path, monkeypatch):
+        import httpx
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        client = AsyncMock()
+        client.get_runs.side_effect = httpx.ReadTimeout("")
+        monkeypatch.setattr(server_mod, "_client", lambda ctx: client)
+        err = self._call("list_runs", {})
+        assert "did not answer in time (ReadTimeout)" in str(err.__cause__)
+
+    def test_unexpected_failure_is_not_presented_as_a_tool_error(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("formr_mcp.utils.WORKSPACE_DIR", tmp_path / "ws")
+        client = AsyncMock()
+        client.get_runs.side_effect = KeyError("bug")
+        monkeypatch.setattr(server_mod, "_client", lambda ctx: client)
+        assert isinstance(self._call("list_runs", {}).__cause__, KeyError)

@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from mcp.server.fastmcp.exceptions import ToolError
+
 import formr_mcp.server as srv
 from formr_mcp import utils
 from formr_mcp.client import FormrClient
@@ -61,7 +63,7 @@ def test_root_without_env_keeps_credentials(tmp_path, fresh):
 
 def test_no_roots_and_root_cwd_is_a_clear_error(fresh):
     fresh.chdir("/")
-    with pytest.raises(RuntimeError, match="project folder"):
+    with pytest.raises(ToolError, match="project folder"):
         asyncio.run(srv._ready(_ctx(None, FormrClient("http://h", "a", "b"))))
 
 
@@ -90,3 +92,41 @@ def test_client_without_roots_capability_uses_cwd(tmp_path, fresh):
     ctx.session.check_client_capability = lambda caps: False  # never asks for roots
     _, ws = _resolve(ctx)
     assert ws == tmp_path / "formr"
+
+
+def test_env_filled_in_later_is_picked_up(tmp_path, fresh):
+    """init writes an empty .env; the user fills it in while the server runs."""
+    env = tmp_path / ".env"
+    env.write_text("FORMR_BASE_URL=https://formr.org\nFORMR_CLIENT_ID=\nFORMR_CLIENT_SECRET=\n")
+    shared = FormrClient("http://localhost", "", "")
+    ctx = _ctx([tmp_path.as_uri()], shared)
+    assert _resolve(ctx)[0] is shared
+    env.write_text("FORMR_BASE_URL=https://formr.org\nFORMR_CLIENT_ID=cid\nFORMR_CLIENT_SECRET=sec\n")
+    got = _resolve(ctx)[0]
+    assert (got.client_id, got.client_secret) == ("cid", "sec")
+    assert _resolve(ctx)[0] is got  # unchanged .env: same client
+
+
+def test_project_settings_stay_with_its_client(tmp_path, fresh):
+    """A project's API prefix and AgentMail key must not reach another project."""
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(), b.mkdir()
+    creds = "FORMR_CLIENT_ID=i\nFORMR_CLIENT_SECRET=s\n"
+    (a / ".env").write_text("FORMR_BASE_URL=https://one.example\n" + creds
+                            + "FORMR_API_PREFIX=\nAGENTMAIL_API_KEY=key-a\n")
+    (b / ".env").write_text("FORMR_BASE_URL=https://two.example\n" + creds)
+    shared = FormrClient("http://localhost", "x", "y")
+    before = {k: os.environ.get(k) for k in ("FORMR_API_PREFIX", "AGENTMAIL_API_KEY")}
+    ca = _resolve(_ctx([a.as_uri()], shared))[0]
+    cb = _resolve(_ctx([b.as_uri()], shared))[0]
+    assert (ca.api_prefix, ca.agentmail_key) == ("", "key-a")
+    assert (cb.api_prefix, cb.agentmail_key) == (None, None)  # detects its own
+    assert {k: os.environ.get(k) for k in before} == before  # the process is left alone
+
+
+def test_analysis_thread_sees_the_calls_study_folder(tmp_path, fresh):
+    run = tmp_path / "formr" / "demo"
+    run.mkdir(parents=True)
+    (run / "run.json").write_text('{"units": []}')
+    ctx = _ctx([tmp_path.as_uri()], FormrClient("http://h", "a", "b"))
+    assert isinstance(asyncio.run(srv.analyze_run("demo", ctx=ctx)), str)  # not: no local file

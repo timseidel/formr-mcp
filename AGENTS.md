@@ -86,7 +86,9 @@ Keep these guarantees when changing data tools, and keep `SKILL.md`, the server
 
 ## Adding a tool
 
-1. Define it in `formr_mcp/server.py` (short docstring: what it does and when).
+1. Define it in `formr_mcp/server.py` with `@tool(annotations=…)` (short docstring: what it
+   does and when). `readOnlyHint` only if it changes nothing, on the server or in the study
+   folder: clients skip their approval prompt for it.
 2. Implement it in a `formr_mcp/` module that works on files in the study folder.
 3. Test it in `tests/` (temp workspace, mocked client).
 4. Mention it where the skill's workflow needs it (`skills/formr/SKILL.md`), and in the
@@ -94,6 +96,14 @@ Keep these guarantees when changing data tools, and keep `SKILL.md`, the server
 
 ## Implementation notes
 
+- `tool` in `server.py` registers the function and raises its expected failures
+  (`_EXPECTED`: bad input, missing file, formr's answer, no connection) as `ToolError`: that
+  message is what the agent reads, and MCP SDK 2 hides the message of any other exception.
+  Modules raise plain `ValueError`/`FileNotFoundError`; the module-level tool functions stay
+  plain too (tests call them directly).
+- Per-project settings (API prefix, AgentMail key) live on that project's `FormrClient`, never
+  in `os.environ`: one server process serves several projects. `_ready` re-reads a project's
+  `.env` when the file changes.
 - `renormalize_positions` renumbers in current order and remaps every `if_true` and Wait
   `body` (`POSITION_REF_FIELDS` in `editing.py`). Wait `body` is a position; Pause/Page/
   Endpage/Email `body` is display content.
