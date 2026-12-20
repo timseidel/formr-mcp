@@ -76,6 +76,9 @@ a less careful path). The MCP makes the careful path the default:
   data, or whenever they can't tell whether data is real.
 - Data is written to files, the tool result has counts and column names only, and every
   pull is logged in `formr/access.log`.
+- `data/` holds what the last pull said: a test-only pull removes an earlier pull's CSV that
+  has only real sessions' rows (the server still has them). A CSV the server has no rows
+  for is never deleted, only reported: it may be the only copy.
 - `test_session` refuses to act on non-test sessions; scenarios always create new test
   sessions.
 - Credentials live in the user's `.env`; the user is responsible for one API client per

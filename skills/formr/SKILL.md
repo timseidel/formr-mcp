@@ -59,7 +59,9 @@ Participant data may be pulled during development and pretests, with care:
 - `pull_results` pulls **test sessions only** by default. Before `include_real=True`, or
   any R/API code that reads real participants' data, **ask the user**, unless they
   already said so for this run in this conversation. If you can't tell whether data is
-  from real participants, ask.
+  from real participants, ask. A test-only pull also removes an earlier pull's CSV that
+  would hold only real sessions' rows, so `data/` matches the pull's summary; files the
+  summary lists as "left as they are" are not from this pull.
 - Keep data in files. Read only the columns you need; don't paste raw responses into the
   conversation; report aggregates.
 - Never commit `data/` (the workspace `.gitignore` excludes it).

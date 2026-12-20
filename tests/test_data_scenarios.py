@@ -70,6 +70,45 @@ class TestPullResults:
         assert "No matching rows" in out
         assert not (ws / "my-run" / "data" / "intake.csv").exists()
 
+    def test_test_only_pull_removes_an_earlier_real_pulls_file(self, ws):
+        """intake has real rows only: a test-only pull writes nothing for it, and must not
+        leave the earlier pull's file (with R1's answers) in a folder it calls test-only."""
+        client = _client([], ["R1"], RESULTS)
+        asyncio.run(data.pull_results(client, "my-run", include_real=True))
+        path = ws / "my-run" / "data" / "intake.csv"
+        assert "R1" in path.read_text()
+        out = asyncio.run(data.pull_results(client, "my-run"))
+        assert not path.exists()
+        assert "Removed" in out and "intake.csv" in out
+        assert "removed=intake.csv" in (ws / "access.log").read_text()
+
+    def test_file_the_server_has_no_rows_for_is_kept(self, ws):
+        """Data deleted on the server, or the user's own file: the only copy, not ours to delete."""
+        folder = ws / "my-run" / "data"
+        folder.mkdir(parents=True)
+        (folder / "old_survey.csv").write_text("session,x\nR9,1\n")
+        client = _client(["T1"], ["R1"], RESULTS)
+        out = asyncio.run(data.pull_results(client, "my-run"))
+        assert (folder / "old_survey.csv").exists()
+        assert "left as they are" in out and "old_survey.csv" in out
+
+    def test_pull_of_some_surveys_leaves_the_others_files(self, ws):
+        results = {**RESULTS, "followup": [{"session": "R1", "mood": "3"}]}
+        client = _client(["T1"], ["R1"], results)
+        asyncio.run(data.pull_results(client, "my-run", include_real=True))
+        client.get_results.return_value = {"intake": RESULTS["intake"]}  # what surveys=[intake] returns
+        out = asyncio.run(data.pull_results(client, "my-run", surveys=["intake"]))
+        assert (ws / "my-run" / "data" / "followup.csv").exists()
+        assert "followup.csv" not in out
+
+    def test_rewritten_file_is_not_reported(self, ws):
+        client = _client(["T1"], ["R1"], RESULTS)
+        asyncio.run(data.pull_results(client, "my-run", include_real=True))
+        out = asyncio.run(data.pull_results(client, "my-run"))
+        rows = list(csv.DictReader(open(ws / "my-run" / "data" / "intake.csv")))
+        assert [r["session"] for r in rows] == ["T1"]
+        assert "Removed" not in out and "left as they are" not in out
+
 
 class TestSessionOverview:
     def test_counts_and_no_real_codes(self, ws):

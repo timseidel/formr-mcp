@@ -472,7 +472,8 @@ async def pull_results(
 ) -> str:
     """Download survey results to formr/<name>/data/<survey>.csv and return a summary
     (row counts, columns; no values). TEST sessions only unless include_real=True: ask the
-    user before pulling real participants' data. Optionally limit to surveys / items."""
+    user before pulling real participants' data. Optionally limit to surveys / items.
+    Removes an earlier pull's CSV that holds only real sessions' rows."""
     validate_run_name(name)
     return await data_mod.pull_results((await _ready(ctx)), name, include_real, surveys, items)
 

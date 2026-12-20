@@ -4,6 +4,10 @@ Policy (see skills/formr/SKILL.md): only test sessions by default; real particip
 only with include_real=True, which agents use after asking the user. Data goes to
 CSV files in formr/<run>/data/ (gitignored). The tool result is a summary: counts
 and column names, no values. Every pull is logged to formr/access.log.
+
+The folder holds what the last pull said: a CSV of a survey this pull covers but has
+no rows for is removed if the server still has rows for it (they are real sessions'
+rows from an earlier pull, and can be pulled again), and reported if it has none.
 """
 
 from __future__ import annotations
@@ -50,21 +54,39 @@ async def pull_results(client: FormrClient, name: str, include_real: bool = Fals
 
     lines = []
     total = 0
+    written: set[str] = set()
+    on_server: dict[str, int] = {}
     for survey, rows in sorted(results.items()):
         if not isinstance(rows, list):
             continue
+        on_server[survey] = len(rows)
         if not include_real:
             rows = [r for r in rows if r.get("session") in test_codes]
         if not rows:
             continue
         path = out / f"{survey}.csv"
         cols = _write_csv(path, rows)
+        written.add(path.name)
         total += len(rows)
         shown = ", ".join(cols[:12]) + (f", … (+{len(cols) - 12})" if len(cols) > 12 else "")
         lines.append(f"  {path}: {len(rows)} rows; columns: {shown}")
 
+    # Files of an earlier pull that this one covers but did not write. Without this, a
+    # test-only pull would leave an earlier real-data pull's file in place and call the
+    # folder "test sessions only".
+    removed, left = [], []
+    for path in sorted(out.glob("*.csv")):  # only files in data/, never a path built from input
+        if path.name in written or (surveys and path.stem not in surveys):
+            continue
+        if on_server.get(path.stem):  # rows exist, none in this pull: real sessions only
+            path.unlink()
+            removed.append(path.name)
+        else:  # nothing on the server to pull it from again: not ours to delete
+            left.append(path.name)
+
     scope = "test + REAL sessions" if include_real else "test sessions only"
-    log_access(name, f"pull_results scope={scope} rows={total} surveys={surveys or 'all'}")
+    log_access(name, f"pull_results scope={scope} rows={total} surveys={surveys or 'all'}"
+                     + (f" removed={','.join(removed)}" if removed else ""))
 
     head = [f"Run '{name}': {len(test_codes)} test session(s), {n_real} real session(s). "
             f"Pulled {scope}: {total} row(s)."]
@@ -73,6 +95,12 @@ async def pull_results(client: FormrClient, name: str, include_real: bool = Fals
                     f"them (include_real=True).")
     if not lines:
         head.append("No matching rows; no files written.")
+    if removed:
+        head.append(f"Removed from {out} (an earlier pull's files with real sessions' rows, "
+                    f"not part of this pull): {', '.join(removed)}.")
+    if left:
+        head.append(f"Not from this pull, left as they are (the server has no rows for them): "
+                    f"{', '.join(left)}.")
     return "\n".join(head + lines)
 
 
